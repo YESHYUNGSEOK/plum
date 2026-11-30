@@ -755,21 +755,24 @@ final class TerminalAreaController: NSViewController {
         let error = model.errorMessage
         // An update waits behind errors and news of work under way.
         let update = error == nil && model.notice == nil ? model.availableUpdate : nil
-        let message = error ?? model.notice ?? update.map { String(localized: "새 버전이 있습니다: \($0.tag)") }
+        let message = error ?? model.notice ?? update.map { String(localized: "\($0.version) 버전이 나왔습니다. 업데이트할까요?") }
         guard message != shownError else { return }
         let wasShown = shownError != nil
         shownError = message
         let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if let message {
             let install = update.map { release in
-                (title: LocalizedStringKey("설치"), run: { [weak model] in
+                (title: LocalizedStringKey("업데이트"), run: { [weak model] in
                     guard let model else { return }
                     Task { await AppActions.installUpdate(model, release) }
                 })
             }
             toast.rootView = ToastView(message: message, isError: error != nil, action: install) { [weak model] in
                 guard let model else { return }
-                if update != nil { return model.availableUpdate = nil }
+                if let update {
+                    model.dismissedUpdate = update.tag
+                    return model.availableUpdate = nil
+                }
                 model.errorMessage = nil
                 model.notice = nil
             }
