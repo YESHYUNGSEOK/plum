@@ -1,0 +1,41 @@
+Sources/PlumKit/Model/AppModel.swift
+  s_bf0ed424735551::t_9821dc9ad3fbd2 348-349
+Sources/PlumKit/Model/WorkspaceService.swift
+  s_bf0ed424735551::t_15b55f9e171443 48-49
+Sources/PlumKit/Terminal/ScrollbackCompression.swift
+  s_bf0ed424735551::t_26f317226db1bc 1-69
+Sources/PlumKit/Terminal/TerminalHost.swift
+  s_bf0ed424735551::t_1ab77952cfbbb8 100-126,146,169-180,405,465,523,553,570,620-642,937,941,972-985
+Sources/PlumKit/Terminal/TerminalIO.swift
+  s_bf0ed424735551::t_b076a30fdcdf05 16-23,38,45,58,73,75,104,108
+Sources/PlumKit/Terminal/TerminalSession.swift
+  s_bf0ed424735551::t_5f2439ac46e46c 86-90,199,287-288,649-677,691-703,705-716,718-720
+Sources/PlumKit/Terminal/TerminalView.swift
+  s_bf0ed424735551::t_9c8698fe3eacfb 16,74
+Sources/PlumKit/UI/App.swift
+  s_bf0ed424735551::t_1fef7014af7953 47-48,121-123,125-126
+Tests/PlumKitTests/RemovalLossesTests.swift
+  s_bf0ed424735551::t_c4bec0d84664f8 14,43-44,48-49
+Tests/PlumKitTests/TerminalMemoryTests.swift
+  s_bf0ed424735551::t_4528b4d7a3aa4f 1-111
+bench/plumbench.swift
+  s_bf0ed424735551::t_06a503d2d4ba35 53-55,57-71,310
+scripts/build-vt.sh
+  s_bf0ed424735551::t_599daba5445d15 44-47,49-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "81cc52e7f27bb2ac03f369c5210a24feb1c86aee",
+  "prompts": {},
+  "sessions": {
+    "s_bf0ed424735551": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac29605-eee3-4cf1-9703-b5fa4086d055",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "yeshyungseok <eric.nohhyungseok@gmail.com>"
+    }
+  }
+}
