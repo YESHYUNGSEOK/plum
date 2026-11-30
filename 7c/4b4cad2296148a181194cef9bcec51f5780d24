@@ -1,0 +1,27 @@
+Sources/PlumKit/Terminal/TerminalHost.swift
+  s_bf0ed424735551::t_74a7a7c40e6c97 572
+Sources/PlumKit/Terminal/TerminalSession.swift
+  s_bf0ed424735551::t_345066a8c891ce 213
+Sources/PlumKit/UI/Sheets.swift
+  s_bf0ed424735551::t_29f93d86230890 734
+Tests/PlumKitTests/AgentLaunchTests.swift
+  s_bf0ed424735551::t_8366a130618719 50-60
+Sources/PlumKit/Model/Models.swift
+  s_bf0ed424735551::t_8f3e369ab680bc 110-113,171,198-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7c4b4cad2296148a181194cef9bcec51f5780d24",
+  "prompts": {},
+  "sessions": {
+    "s_bf0ed424735551": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac29605-eee3-4cf1-9703-b5fa4086d055",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "yeshyungseok <eric.nohhyungseok@gmail.com>"
+    }
+  }
+}
