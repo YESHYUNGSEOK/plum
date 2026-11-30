@@ -731,7 +731,7 @@ struct SettingsSheet: View {
                 Spacer()
                 VStack(alignment: .leading, spacing: 6) {
                     Text("스크롤백(탭마다, MB)").font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                    TextField("50", value: $settings.scrollbackMB, format: .number)
+                    TextField("10", value: $settings.scrollbackMB, format: .number)
                         .textFieldStyle(.plain)
                         .font(.system(size: 13, design: .monospaced))
                         .foregroundStyle(Theme.text)

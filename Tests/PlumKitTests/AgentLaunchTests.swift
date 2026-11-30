@@ -47,17 +47,6 @@ final class AgentLaunchTests: XCTestCase {
         XCTAssertTrue(saved.settings.trustWorkspaces)
     }
 
-    func testTheOldScrollbackDefaultMovesUpOnce() throws {
-        var state = try JSONDecoder().decode(AppState.self, from: Data(#"{"settings":{"scrollbackMB":10}}"#.utf8))
-        XCTAssertEqual(state.settings.scrollbackMB, 50)
-        let chosen = try JSONDecoder().decode(AppState.self, from: Data(#"{"settings":{"scrollbackMB":20}}"#.utf8))
-        XCTAssertEqual(chosen.settings.scrollbackMB, 20)
-
-        state.settings.scrollbackMB = 10 // chosen after the move: kept
-        let saved = try JSONDecoder().decode(AppState.self, from: JSONEncoder().encode(state))
-        XCTAssertEqual(saved.settings.scrollbackMB, 10)
-    }
-
     func testClaudeTrustKeepsTheRestOfTheConfig() throws {
         let directory = try temporaryDirectory()
         let folder = directory.appendingPathComponent("work tree").path
