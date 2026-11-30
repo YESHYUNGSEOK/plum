@@ -1,0 +1,19 @@
+Sources/PlumKit/Terminal/TerminalIO.swift
+  s_bf0ed424735551::t_2f0ce567f3a4e1 16-23,38,45,58,73,75,104,108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3233aeca82a64ceff2e52bc3ff792d0e1ac05cef",
+  "prompts": {},
+  "sessions": {
+    "s_bf0ed424735551": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac29605-eee3-4cf1-9703-b5fa4086d055",
+        "model": "unknown"
+      },
+      "human_author": "yeshyungseok <eric.nohhyungseok@gmail.com>"
+    }
+  }
+}
