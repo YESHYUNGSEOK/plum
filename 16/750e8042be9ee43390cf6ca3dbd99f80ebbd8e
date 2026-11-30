@@ -1,0 +1,25 @@
+README.ko.md
+  s_bf0ed424735551::t_b2b3d07f98e279 107
+README.md
+  s_bf0ed424735551::t_2f68382ebe2636 112
+Sources/PlumKit/Terminal/TerminalHost.swift
+  s_bf0ed424735551::t_7369745492be81 129,134-137,141,148,379-381,383-386,448,550-558,562-568
+Tests/PlumKitTests/RestoreAfterRestartTests.swift
+  s_bf0ed424735551::t_b0394673aa1015 53-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "16750e8042be9ee43390cf6ca3dbd99f80ebbd8e",
+  "prompts": {},
+  "sessions": {
+    "s_bf0ed424735551": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac29605-eee3-4cf1-9703-b5fa4086d055",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "yeshyungseok <eric.nohhyungseok@gmail.com>"
+    }
+  }
+}
