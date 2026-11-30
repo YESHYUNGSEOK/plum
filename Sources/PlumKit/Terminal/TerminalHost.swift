@@ -411,6 +411,12 @@ private final class HostSession {
         guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         master = fd
         pid = child
+        // A tab opened again after a restart (AppModel.reopen) shows what it
+        // had before; that stays in what is saved of it, for the next one.
+        if let save, let file = FileManager.default.contents(atPath: save), file.count < 4 << 20,
+           let before = TerminalSession.reopenedScreen(file) {
+            before.withUnsafeBytes { tail.append($0) }
+        }
 
         let reader = Thread { [self] in
             // Batches go to the app in one write each: one wakeup of the app

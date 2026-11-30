@@ -494,6 +494,12 @@ public final class TerminalSession {
         return format(terminal, extras: GhosttyFormatterExtras(0))
     }
 
+    /// What a tab opened again after a restart shows above its new shell:
+    /// the saved screen, and a line saying it is from before the restart.
+    static func reopenedScreen(_ file: Data) -> Data? {
+        savedScreen(file).map { $0 + Data("\r\n\u{1b}[2m── \(String(localized: "재시동 전 출력")) ──\u{1b}[0m\r\n".utf8) }
+    }
+
     /// Shows `screen` (VT sequences) before anything runs in the terminal.
     /// Nothing is answered: there is no program to answer yet.
     public func show(_ screen: Data) {

@@ -239,9 +239,11 @@ public final class AppModel {
     private func readAgentSession(of tab: TerminalTab) {
         guard let agent = tab.agent, let pid = tab.session.foregroundProcess(), let workspace = workspace(tab.workspaceID) else { return }
         let folder = tab.session.currentDirectory() ?? workspace.path
+        // Conversations other tabs have: two Codex tabs in one folder don't take the same one.
+        let taken = Set(tabs.values.joined().filter { $0 !== tab }.compactMap { $0.agentSession?.id })
         Task {
             let found = await Task.detached(priority: .utility) {
-                agent == .claude ? ClaudeSessions.session(of: pid) : CodexSessions.session(in: folder)
+                agent == .claude ? ClaudeSessions.session(of: pid) : CodexSessions.session(of: pid, in: folder, taken: taken)
             }.value
             guard let found, tab.agent == agent, tab.agentSession != found else { return }
             tab.agentSession = found
@@ -604,9 +606,9 @@ public final class AppModel {
     private func reopen(_ saved: SavedTab) {
         guard let workspace = workspace(saved.workspace), !workspace.isArchived, folderExists(workspace),
               let file = try? Data(contentsOf: screenFile(saved.id)), file.count < 4 << 20,
-              let screen = TerminalSession.savedScreen(file) else { return }
+              let screen = TerminalSession.reopenedScreen(file) else { return }
         let session = TerminalSession(id: saved.id)
-        session.show(screen + Data("\r\n\u{1b}[2m── \(String(localized: "재시동 전 출력")) ──\u{1b}[0m\r\n".utf8))
+        session.show(screen)
         var isFolder: ObjCBool = false
         let agent = saved.agent.flatMap { resumeCommand($0) == nil ? nil : $0 }
         let folder = agent.flatMap { FileManager.default.fileExists(atPath: $0.folder, isDirectory: &isFolder) && isFolder.boolValue ? $0.folder : nil }

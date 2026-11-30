@@ -130,6 +130,10 @@ final class RestoreAfterRestartTests: XCTestCase {
         XCTAssertFalse(tab.session.screenText().contains("No conversation found"), "typed, not run")
         XCTAssertFalse(FileManager.default.fileExists(atPath: stray.path), "output no tab is kept for is removed")
         XCTAssertEqual(model.state.tabs.first?.agent?.id, conversation, "still offered after another restart")
+        // Restarted again before the tab was used: what it had before is still there.
+        host.saveTerminals(final: true)
+        let again = try XCTUnwrap(TerminalSession.savedScreen(try Data(contentsOf: screens.appendingPathComponent(kept.uuidString))))
+        XCTAssertTrue(String(decoding: again, as: UTF8.self).contains("before-restart"), "kept for the next restart")
         model.closeTab(kept)
     }
 
@@ -166,9 +170,23 @@ final class RestoreAfterRestartTests: XCTestCase {
         let parts = Calendar.current.dateComponents([.year, .month, .day], from: now)
         let day = home.appendingPathComponent(String(format: "sessions/%04d/%02d/%02d", parts.year!, parts.month!, parts.day!))
         try FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
-        try Data(#"{"type":"session_meta","payload":{"cwd":"/work"}}"#.utf8 + [10])
-            .write(to: day.appendingPathComponent("rollout-2026-11-30T10-00-00-\(id).jsonl"))
-        XCTAssertEqual(CodexSessions.session(in: "/work", home: home.path, now: now), AgentSession(program: .codex, id: id, folder: "/work"))
-        XCTAssertNil(CodexSessions.session(in: "/elsewhere", home: home.path, now: now))
+        // Two Codex sessions in one folder, begun at 10:00 and 10:05.
+        let later = UUID().uuidString.lowercased()
+        for (session, began) in [(id, "2026-11-30T01:00:00.000Z"), (later, "2026-11-30T01:05:00.000Z")] {
+            try Data(#"{"timestamp":"\#(began)","type":"session_meta","payload":{"cwd":"/work"}}"#.utf8 + [10])
+                .write(to: day.appendingPathComponent("rollout-2026-11-30T10-00-00-\(session).jsonl"))
+        }
+        let format = ISO8601DateFormatter()
+        func codex(started: String?, arguments: [String] = ["codex"], taken: Set<String> = [], in folder: String = "/work") -> String? {
+            CodexSessions.session(in: folder, started: started.flatMap(format.date), arguments: arguments, taken: taken, home: home.path, now: now)?.id
+        }
+        XCTAssertEqual(codex(started: "2026-11-30T01:03:00Z"), later, "the first begun after the process started")
+        XCTAssertEqual(codex(started: "2026-11-30T00:59:00Z"), id)
+        XCTAssertEqual(codex(started: "2026-11-30T00:59:00Z", taken: [id]), later, "not the one another tab has")
+        XCTAssertEqual(codex(started: nil, arguments: ["codex", "resume", "ABCDEF01-2345-4678-9ABC-DEF012345678", "--yolo"]),
+                       "abcdef01-2345-4678-9abc-def012345678", "the one it was told to resume")
+        XCTAssertNotNil(codex(started: "2026-11-30T02:00:00Z"), "none begun since: the folder's latest")
+        XCTAssertNil(codex(started: nil, in: "/elsewhere"))
+        XCTAssertEqual(CodexSessions.arguments(of: getpid()).first.map { ($0 as NSString).lastPathComponent }, (CommandLine.arguments[0] as NSString).lastPathComponent)
     }
 }
