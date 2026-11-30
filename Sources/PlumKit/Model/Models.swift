@@ -159,6 +159,16 @@ public struct SavedTab: Codable, Equatable {
     /// The title the user gave it, if any.
     public var title: String?
     public var active = false
+    /// The conversation its agent had going, offered again after a restart of the Mac.
+    public var agent: AgentSession?
+}
+
+/// An agent's conversation: Claude Code's or Codex's session id, and the
+/// folder it was started in (Claude finds a session by its folder).
+public struct AgentSession: Codable, Equatable, Sendable {
+    public var program: TabProgram
+    public var id: String
+    public var folder: String
 }
 
 public struct AppState: Codable, Equatable {

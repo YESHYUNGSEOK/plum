@@ -42,6 +42,8 @@ public final class TerminalHost {
     private var sessions: [String: HostSession] = [:]
     private var connectedClients = 0
     private var lastActivity = Date()
+    /// Going down with the Mac: terminals ending now keep their saved output.
+    private var terminating = false
 
     public init(socketPath: String) {
         self.socketPath = socketPath
@@ -117,10 +119,36 @@ public final class TerminalHost {
         signal(SIGHUP, SIG_IGN)
         let host = TerminalHost(socketPath: socketPath)
         do { try host.listen() } catch { exit(1) }
+        // A restart or logout of the Mac asks before it kills: the latest output goes to disk first.
+        signal(SIGTERM, SIG_IGN)
+        let terminate = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
+        terminate.setEventHandler { host.terminate() }
+        terminate.resume()
+        var beats = 0
         while true {
             sleep(15)
+            beats += 1
+            // ponytail: once a minute, so a hard power-off loses up to a minute of output.
+            if beats % 4 == 0 { host.saveTerminals() }
             if host.idle(for: 60) { exit(0) }
         }
+    }
+
+    /// Saves each terminal's output that changed since it was last saved
+    /// (`HostSession.save`).
+    func saveTerminals() {
+        lock.lock()
+        let all = Array(sessions.values)
+        lock.unlock()
+        all.forEach { $0.save() }
+    }
+
+    private func terminate() -> Never {
+        lock.lock()
+        terminating = true
+        lock.unlock()
+        saveTerminals()
+        exit(0)
     }
 
     func idle(for seconds: TimeInterval) -> Bool {
@@ -296,13 +324,17 @@ public final class TerminalHost {
                 id: id, workspace: request["workspace"] as? String ?? "",
                 shell: request["shell"] as? String ?? "/bin/zsh", cwd: request["cwd"] as? String ?? NSHomeDirectory(),
                 environment: environment, cols: request.uint16("cols"), rows: request.uint16("rows"),
-                command: request["command"] as? String
+                command: request["command"] as? String, input: request["input"] as? String,
+                save: (request["save"] as? String).flatMap { $0.hasPrefix("/") ? $0 : nil }
             ) { [weak self] ended in
                 guard let self else { return }
                 lock.lock()
                 if sessions[ended.id] === ended { sessions[ended.id] = nil }
                 lastActivity = Date()
+                let keep = terminating
                 lock.unlock()
+                // Its program ended: nothing to show again. Unless the Mac is going down.
+                if !keep { ended.forgetSaved() }
             }
             if let session {
                 lock.lock()
@@ -346,6 +378,10 @@ private final class HostSession {
     /// What its agent last reported through a hook, for an app that wasn't
     /// running to hear it.
     private var status: (state: AgentStatus, message: String) = (.idle, "")
+    /// Where its latest output is saved for the app, and whether there is
+    /// output since: after a restart of the Mac the app shows it again.
+    private let savePath: String?
+    private var unsaved = false
 
     var size: (cols: UInt16, rows: UInt16) {
         lock.lock()
@@ -354,9 +390,11 @@ private final class HostSession {
     }
 
     init(id: String, workspace: String, shell: String, cwd: String, environment: [String: String],
-         cols: UInt16, rows: UInt16, command: String?, ended: @escaping (HostSession) -> Void) throws {
+         cols: UInt16, rows: UInt16, command: String?, input: String? = nil, save: String? = nil,
+         ended: @escaping (HostSession) -> Void) throws {
         self.id = id
         self.workspace = workspace
+        savePath = save
         self.cols = max(cols, 1)
         self.rows = max(rows, 1)
         let shellName = "-" + (shell as NSString).lastPathComponent // leading "-" = login shell
@@ -396,13 +434,16 @@ private final class HostSession {
         reader.qualityOfService = .userInteractive
         reader.start()
 
-        if let command, !command.isEmpty { type(command + "\n") }
+        // A command runs; input is only typed, for the user to run or not.
+        let typed = (command.flatMap { $0.isEmpty ? nil : $0 + "\n" } ?? "") + (input ?? "")
+        if !typed.isEmpty { type(typed) }
     }
 
     private func output(_ bytes: UnsafeRawBufferPointer) {
         lock.lock()
         defer { lock.unlock() }
         tail.append(bytes)
+        unsaved = true
         streamed += bytes.count
         if let parked { ghostty_terminal_vt_write(parked, bytes.baseAddress!.assumingMemoryBound(to: UInt8.self), bytes.count) }
         if let client, !client.write(bytes) { detachLocked(client) }
@@ -501,6 +542,27 @@ private final class HostSession {
         lock.lock()
         status = (state, message)
         lock.unlock()
+    }
+
+    /// Writes the latest output (`tail`, as it came from the program) where
+    /// the app asked, if there is any since the last time: `plum-screen 1
+    /// <cols> <rows>`, a newline, then the bytes. Written under the lock, so
+    /// a terminal that has just ended isn't saved again after it was forgotten.
+    func save() {
+        guard let savePath else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        guard unsaved, !finished else { return }
+        unsaved = false
+        var data = Data("plum-screen 1 \(cols) \(rows)\n".utf8)
+        tail.withBytes { data.append(contentsOf: $0) }
+        try? data.write(to: URL(fileURLWithPath: savePath), options: .atomic)
+    }
+
+    func forgetSaved() {
+        lock.lock()
+        defer { lock.unlock() }
+        if let savePath { unlink(savePath) }
     }
 
     /// Closing a tab ends its shell, and with it the programs it started.
@@ -916,10 +978,16 @@ public final class TerminalHostClient: @unchecked Sendable {
 
     /// Starts a shell, or attaches if a terminal with this id is still
     /// running. The descriptor carries the terminal from then on.
+    /// `command` is run once the shell reads input; `input` is typed after
+    /// it and not run. The host keeps the latest output at `save` (a full
+    /// path), for after a restart of the Mac.
     public func open(id: UUID, workspace: UUID, shell: String, cwd: String, environment: [String: String],
-                     cols: UInt16, rows: UInt16, command: String?) -> Carried? {
-        carry(["op": "open", "id": id.uuidString, "workspace": workspace.uuidString, "shell": shell, "cwd": cwd,
-               "env": environment, "cols": Int(cols), "rows": Int(rows), "command": command ?? ""])
+                     cols: UInt16, rows: UInt16, command: String?, input: String? = nil, save: String? = nil) -> Carried? {
+        var request: [String: Any] = ["op": "open", "id": id.uuidString, "workspace": workspace.uuidString, "shell": shell, "cwd": cwd,
+                                      "env": environment, "cols": Int(cols), "rows": Int(rows), "command": command ?? ""]
+        request["input"] = input
+        request["save"] = save
+        return carry(request)
     }
 
     /// Attaches to a terminal still running; its screen comes first.

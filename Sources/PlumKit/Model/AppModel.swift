@@ -31,6 +31,8 @@ public final class TerminalTab: Identifiable {
     public internal(set) var ports: [UInt16] = []
     /// The title the user gave it, shown instead of its program's.
     public internal(set) var customTitle: String?
+    /// Its agent's conversation, for after a restart of the Mac.
+    @ObservationIgnored var agentSession: AgentSession?
 
     init(id: UUID, workspaceID: UUID, session: TerminalSession) {
         self.id = id
@@ -233,6 +235,20 @@ public final class AppModel {
         if agent == .claude { askClaudeUsage() }
     }
 
+    /// Which conversation the tab's agent has going, kept with the tab.
+    private func readAgentSession(of tab: TerminalTab) {
+        guard let agent = tab.agent, let pid = tab.session.foregroundProcess(), let workspace = workspace(tab.workspaceID) else { return }
+        let folder = tab.session.currentDirectory() ?? workspace.path
+        Task {
+            let found = await Task.detached(priority: .utility) {
+                agent == .claude ? ClaudeSessions.session(of: pid) : CodexSessions.session(in: folder)
+            }.value
+            guard let found, tab.agent == agent, tab.agentSession != found else { return }
+            tab.agentSession = found
+            saveTabs()
+        }
+    }
+
     /// The plan's limits for Claude, when no Claude tab says them through a
     /// status line: asked of Anthropic, every five minutes at most.
     private func askClaudeUsage() {
@@ -260,6 +276,8 @@ public final class AppModel {
         }
         // Also for `codex` typed in a terminal, which Plum doesn't prepare.
         CodexDaemon.removeStaleLinks()
+        // The host saves each terminal's latest output here: the user's alone.
+        try? FileManager.default.createDirectory(at: screensFolder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 
         let server = StatusServer(
             directory: store.directory,
@@ -333,11 +351,17 @@ public final class AppModel {
             if tab.agent != agent {
                 tab.agent = agent
                 tab.activeAt = .now
-                if agent == nil { models[tab.id] = nil; toldByStatusLine.remove(tab.id); tab.reportsThroughHooks = false }
+                if agent == nil {
+                    models[tab.id] = nil; toldByStatusLine.remove(tab.id); tab.reportsThroughHooks = false
+                    // It was quit: nothing to take up again.
+                    if tab.agentSession != nil { tab.agentSession = nil; saveTabs() }
+                }
                 readReport(of: tab)
+                readAgentSession(of: tab)
             } else if beats % 15 == 0 {
-                // Every 30 s: a model changed mid-session, limits that moved.
+                // Every 30 s: a model changed mid-session, limits that moved, a new conversation.
                 readReport(of: tab)
+                readAgentSession(of: tab)
             }
         }
         for project in state.projects {
@@ -531,8 +555,16 @@ public final class AppModel {
         var isFolder: ObjCBool = false
         let folder = cwd.flatMap { FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue ? $0 : nil }
             ?? workspace.path
-        let id = UUID()
-        let session = TerminalSession(id: id)
+        let tab = startTab(TerminalSession(id: UUID()), in: workspace, folder: folder, command: command)
+        if tab != nil { saveTabs() }
+        return tab
+    }
+
+    /// Starts a shell in `session` and adds its tab, as the open one.
+    /// `command` runs once the shell reads input; `input` is only typed.
+    private func startTab(_ session: TerminalSession, in workspace: Workspace, folder: String,
+                          command: String? = nil, input: String? = nil) -> TerminalTab? {
+        let id = session.id, workspaceID = workspace.id
         let tab = makeTab(session, in: workspaceID)
         if host == nil, let executable = terminalHostExecutable {
             host = TerminalHostClient(socketPath: TerminalHost.socketPath(for: store), executable: executable)
@@ -540,7 +572,8 @@ public final class AppModel {
         let environment = environment(for: tab, workspace: workspace)
         if let host, let carried = host.open(
             id: id, workspace: workspaceID, shell: Self.loginShell, cwd: folder, environment: environment,
-            cols: session.cols, rows: session.rows, command: command // the host types it, as writeWhenReady does
+            cols: session.cols, rows: session.rows, command: command, // the host types it, as writeWhenReady does
+            input: input, save: screenFile(id).path
         ) {
             session.attach(fd: carried.fd, pid: carried.pid, remote: remote(for: id, host: host))
         } else {
@@ -550,14 +583,50 @@ public final class AppModel {
                 errorMessage = String(localized: "셸을 시작하지 못했습니다: \(error.localizedDescription)")
                 return nil
             }
-            if let command, !command.isEmpty { session.writeWhenReady(command + "\n") }
+            let typed = (command.flatMap { $0.isEmpty ? nil : $0 + "\n" } ?? "") + (input ?? "")
+            if !typed.isEmpty { session.writeWhenReady(typed) }
         }
 
         tabs[workspaceID, default: []].append(tab)
         if let current = activeTabs[workspaceID] { recentTab[workspaceID] = current }
         activeTabs[workspaceID] = id
-        saveTabs()
         return tab
+    }
+
+    /// Where the host keeps each terminal's latest output.
+    private var screensFolder: URL { store.directory.appendingPathComponent("screens", isDirectory: true) }
+    private func screenFile(_ id: UUID) -> URL { screensFolder.appendingPathComponent(id.uuidString) }
+
+    /// A tab whose terminal ended with its host, as at a restart of the Mac:
+    /// a new shell, under the output the host last saved for it, with the
+    /// command that takes its agent's conversation up again typed, not run.
+    /// None if nothing was saved: the terminal ended before, by itself.
+    private func reopen(_ saved: SavedTab) {
+        guard let workspace = workspace(saved.workspace), !workspace.isArchived, folderExists(workspace),
+              let file = try? Data(contentsOf: screenFile(saved.id)), file.count < 4 << 20,
+              let screen = TerminalSession.savedScreen(file) else { return }
+        let session = TerminalSession(id: saved.id)
+        session.show(screen + Data("\r\n\u{1b}[2m── \(String(localized: "재시동 전 출력")) ──\u{1b}[0m\r\n".utf8))
+        var isFolder: ObjCBool = false
+        let agent = saved.agent.flatMap { resumeCommand($0) == nil ? nil : $0 }
+        let folder = agent.flatMap { FileManager.default.fileExists(atPath: $0.folder, isDirectory: &isFolder) && isFolder.boolValue ? $0.folder : nil }
+        if let agent { prepare(agent.program, in: folder ?? workspace.path) }
+        guard let tab = startTab(session, in: workspace, folder: folder ?? workspace.path, input: agent.flatMap(resumeCommand)) else { return }
+        tab.customTitle = saved.title
+        tab.agentSession = agent
+    }
+
+    /// What takes `agent`'s conversation up again, started as its tabs are.
+    func resumeCommand(_ agent: AgentSession) -> String? {
+        guard UUID(uuidString: agent.id) != nil, let command = state.settings.command(for: agent.program) else { return nil }
+        switch agent.program {
+        case .claude: return command + " --resume " + agent.id
+        case .codex:
+            // `codex resume <id>` takes the same flags as `codex`.
+            let words = command.split(separator: " ", maxSplits: 1).map(String.init)
+            return words.first == "codex" ? (["codex", "resume", agent.id] + words.dropFirst()).joined(separator: " ") : "codex resume \(agent.id)"
+        case .terminal: return nil
+        }
     }
 
     /// A tab for `session`, wired to the model. The session and view call
@@ -610,7 +679,12 @@ public final class AppModel {
         // A terminal lives only in a host. With no host left that couldn't be
         // asked, what wasn't found has ended (a restart of the Mac, a host
         // that was stopped): nothing to keep, and nothing to hold an update for.
-        if !unrestoredTabs.isEmpty, !TerminalHost.hasHosts(for: store, besides: sources.map(\.0.socketPath)) { unrestoredTabs = [] }
+        if !unrestoredTabs.isEmpty, !TerminalHost.hasHosts(for: store, besides: sources.map(\.0.socketPath)) {
+            let ended = unrestoredTabs
+            unrestoredTabs = []
+            ended.forEach(reopen)
+            for saved in ended where saved.active && tab(saved.id) != nil { activeTabs[saved.workspace] = saved.id }
+        }
         // Splits again, with the panes whose terminals came back; a split
         // whose head is gone is headed by its next pane.
         let open = Set(tabs.values.joined().map(\.id))
@@ -622,13 +696,18 @@ public final class AppModel {
             splits[newHead] = kept
         }
         saveTabs()
+        // Output saved for terminals no tab is kept for any more.
+        let kept = Set(state.tabs.map(\.id.uuidString))
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: screensFolder.path)) ?? [] where !kept.contains(name) {
+            try? FileManager.default.removeItem(at: screensFolder.appendingPathComponent(name))
+        }
     }
 
     /// Remembers the open tabs, for attaching to them again next time.
     private func saveTabs() {
         let open = tabs.flatMap { workspace, list in
             list.filter { $0.session.isRemote || !hasUnrestoredTabs }
-                .map { SavedTab(id: $0.id, workspace: workspace, title: $0.customTitle, active: activeTabs[workspace] == $0.id) }
+                .map { SavedTab(id: $0.id, workspace: workspace, title: $0.customTitle, active: activeTabs[workspace] == $0.id, agent: $0.agentSession) }
         }
         let openIDs = Set(open.map(\.id))
         let saved = unrestoredTabs.filter { !openIDs.contains($0.id) } + open

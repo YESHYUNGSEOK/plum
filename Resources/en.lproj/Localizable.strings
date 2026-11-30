@@ -142,6 +142,7 @@
 "설정" = "Settings";
 "설정…" = "Settings…";
 "셸을 시작하지 못했습니다: %@" = "Couldn't start the shell: %@";
+"재시동 전 출력" = "Before the restart";
 "스크롤백 크기, 메가바이트" = "Scrollback size, megabytes";
 "스크롤백(탭마다, MB)" = "Scrollback (per tab, MB)";
 "시간 초과 또는 중단됨" = "Timed out or interrupted";
