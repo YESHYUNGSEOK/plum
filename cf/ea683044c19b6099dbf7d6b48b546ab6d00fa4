@@ -1,0 +1,29 @@
+Resources/en.lproj/Localizable.strings
+  s_bf0ed424735551::t_7ba66da0817e74 128,299
+Sources/PlumKit/Model/AppModel.swift
+  s_bf0ed424735551::t_8c7d263576a1a1 104,107-109
+Sources/PlumKit/Model/DebugCommands.swift
+  s_bf0ed424735551::t_86cc04470f9298 148
+Sources/PlumKit/UI/App.swift
+  s_bf0ed424735551::t_bbaa8cdc9a2765 92-94,96,98,144-145
+Sources/PlumKit/UI/AppActions.swift
+  s_bf0ed424735551::t_72dcdb825a6eae 182,186,196
+Sources/PlumKit/UI/MainWindow.swift
+  s_bf0ed424735551::t_c6a39f87034a90 758,765,772-775
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cfea683044c19b6099dbf7d6b48b546ab6d00fa4",
+  "prompts": {},
+  "sessions": {
+    "s_bf0ed424735551": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac29605-eee3-4cf1-9703-b5fa4086d055",
+        "model": "unknown"
+      },
+      "human_author": "yeshyungseok <eric.nohhyungseok@gmail.com>"
+    }
+  }
+}
