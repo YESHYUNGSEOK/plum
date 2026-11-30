@@ -89,12 +89,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             TerminalView.openLink = { DebugLog.links.append($0.absoluteString) }
             TerminalView.pasteboard = NSPasteboard(name: NSPasteboard.Name("dev.plum.debug"))
         }
-        // Once a day at most, at launch and while Plum stays open (for days,
-        // often); silent unless there is something newer, then a toast.
+        // Once an hour at most, at launch and while Plum stays open (for days,
+        // often), so a release is offered within two hours; silent unless
+        // there is something newer, then a toast.
         if !debug {
-            checkForUpdatesDaily()
+            checkForUpdatesHourly()
             Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.checkForUpdatesDaily() }
+                MainActor.assumeIsolated { self?.checkForUpdatesHourly() }
             }
         }
         model.debugWindowNumber = { [weak self] in self?.windowController.window?.windowNumber ?? 0 }
@@ -140,8 +141,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         windowController.focusTerminal()
     }
 
-    private func checkForUpdatesDaily() {
-        guard Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "lastUpdateCheck") > 86400 else { return }
+    private func checkForUpdatesHourly() {
+        guard Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "lastUpdateCheck") > 3600 else { return }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastUpdateCheck")
         Task { await AppActions.checkForUpdates(model, quietly: true) }
     }

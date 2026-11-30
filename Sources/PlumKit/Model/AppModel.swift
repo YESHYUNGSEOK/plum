@@ -101,9 +101,12 @@ public final class AppModel {
     /// How something is going (an update downloading): the same toast as
     /// `errorMessage`, not marked as a problem.
     public var notice: String?
-    /// A newer release the daily check found: a toast offers it until it is
+    /// A newer release the hourly check found: a toast offers it until it is
     /// dismissed or installed.
     public var availableUpdate: Updates.Release?
+    /// The release whose toast was closed: the hourly check doesn't offer
+    /// it again until the app starts again (a newer one, it does).
+    @ObservationIgnored public var dismissedUpdate: String?
     /// Each agent tab's model and each agent's plan limits, as last reported.
     public private(set) var models: [UUID: String] = [:]
     /// Kept between launches (UserDefaults): what was last known shows at

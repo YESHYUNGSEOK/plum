@@ -179,10 +179,11 @@ enum AppActions {
 
     /// Shows the question in the window and waits for the answer.
     /// Asks GitHub for a newer release; one is offered in a toast, whose
-    /// "Install" installs it. `quietly` (the daily check) says nothing else.
+    /// "Update" installs it. `quietly` (the hourly check) says nothing else.
     static func checkForUpdates(_ model: AppModel, quietly: Bool) async {
         do {
             if let release = try await Updates.newer() {
+                if quietly, release.tag == model.dismissedUpdate { return }
                 model.availableUpdate = release
             } else if !quietly {
                 model.notice = String(localized: "최신 버전입니다 (\(Updates.current)).")
@@ -192,7 +193,7 @@ enum AppActions {
         }
     }
 
-    /// Downloads and installs a newer release, then restarts: the toast's "Install".
+    /// Downloads and installs a newer release, then restarts: the toast's "Update".
     static func installUpdate(_ model: AppModel, _ release: Updates.Release) async {
         model.availableUpdate = nil
         if let reason = Updates.cannotInstall(release) {

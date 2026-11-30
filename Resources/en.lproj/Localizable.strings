@@ -125,7 +125,7 @@
 "상태를 확인하지 못했습니다: %@" = "Couldn't check the status: %@";
 "새 Claude 탭" = "New Claude Tab";
 "새 Codex 탭" = "New Codex Tab";
-"새 버전이 있습니다: %@" = "A new version is available: %@";
+"%@ 버전이 나왔습니다. 업데이트할까요?" = "Version %@ is out. Update now?";
 "새 브랜치" = "New branch";
 "새 브랜치 이름 예: %@" = "New branches are named like: %@";
 "새 브랜치로" = "Use a New Branch";
@@ -296,7 +296,7 @@
 "PR #%lld이 닫혔습니다." = "PR #%lld was closed.";
 "PR #%lld의 체크를 모두 통과했습니다." = "PR #%lld passed all its checks.";
 "PR #%lld의 체크가 실패했습니다." = "PR #%lld failed a check.";
-"설치" = "Install";
+"업데이트" = "Update";
 "업데이트를 내려받는 중…" = "Downloading the update…";
 "업데이트를 설치하지 못했습니다: %@" = "Couldn't install the update: %@";
 "macOS 알림이 꺼져 있습니다. 시스템 설정 → 알림 → Plum에서 켜면 작업이 끝났을 때 알려 드립니다." = "Notifications are off for Plum. Turn them on in System Settings → Notifications → Plum to hear when work is done.";
