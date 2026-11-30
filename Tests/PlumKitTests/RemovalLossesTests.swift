@@ -11,7 +11,7 @@ final class RemovalLossesTests: XCTestCase {
         repo = FileManager.default.temporaryDirectory.appendingPathComponent("plum-losses-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
         try Git.run(["init", "-q", "-b", "main"], in: repo.path)
-        try write("node_modules/\n.next/\n*.tsbuildinfo\n.env*\n", to: ".gitignore")
+        try write("node_modules/\n.next/\n*.tsbuildinfo\n.env*\n.tools/\nVendor/\n", to: ".gitignore")
         try write("export const a = 1\n", to: "src/a.ts")
         try Git.run(["add", "."], in: repo.path)
         try Git.run(["-c", "user.email=t@e", "-c", "user.name=T", "commit", "-qm", "init"], in: repo.path)
@@ -40,11 +40,13 @@ final class RemovalLossesTests: XCTestCase {
         try write("x", to: "apps/web/.next/cache/a")
         try write("x", to: "apps/web/node_modules/b/index.js")
         try write("x", to: "apps/web/tsconfig.tsbuildinfo")
+        try write("x", to: ".tools/zig/zig")
+        try write("x", to: "Vendor/Lib.xcframework/Info.plist")
         let check = try check()
         XCTAssertEqual(check.changes, [])
         XCTAssertEqual(check.ignored.kept, [])
-        // However git lists them (a folder as one line, or file by file), all four places are there and none is kept apart.
-        for place in ["node_modules/", "apps/web/.next/", "apps/web/node_modules/", "apps/web/tsconfig.tsbuildinfo"] {
+        // However git lists them (a folder as one line, or file by file), every place is there and none is kept apart.
+        for place in ["node_modules/", "apps/web/.next/", "apps/web/node_modules/", "apps/web/tsconfig.tsbuildinfo", ".tools/", "Vendor/"] {
             XCTAssertTrue(check.ignored.rebuildable.contains { $0.hasPrefix(place) }, place)
         }
         XCTAssertFalse(check.hasLosses)

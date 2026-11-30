@@ -45,7 +45,8 @@ public enum WorkspaceService {
         static func isRebuildable(_ path: String) -> Bool {
             let parts = path.trimmingCharacters(in: CharacterSet(charactersIn: "\"")).split(separator: "/").map(String.init)
             let folders: Set = ["node_modules", ".next", ".nuxt", "dist", "build", ".build", "target", ".turbo", ".cache", ".parcel-cache",
-                                "coverage", "__pycache__", ".pytest_cache", ".venv", "venv", ".gradle", "DerivedData", "Pods", ".swiftpm", "generated"]
+                                "coverage", "__pycache__", ".pytest_cache", ".venv", "venv", ".gradle", "DerivedData", "Pods", ".swiftpm", "generated",
+                                ".tools", "vendor", "Vendor"]
             guard let name = parts.last else { return false }
             return parts.contains(where: folders.contains) || name.hasSuffix(".tsbuildinfo") || name == "next-env.d.ts" || name == ".DS_Store"
         }
