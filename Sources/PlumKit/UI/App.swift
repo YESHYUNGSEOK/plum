@@ -44,6 +44,8 @@ public func runApp() {
     // (a script that closed its connection before reading the answer to a
     // debug command did that). The terminal host does the same.
     signal(SIGPIPE, SIG_IGN)
+    // The terminal host gets ready while AppKit and the window do.
+    if let executable = Bundle.main.executablePath { TerminalHost.prelaunch(store: Store(), executable: executable) }
     let app = NSApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate
@@ -87,8 +89,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             TerminalView.openLink = { DebugLog.links.append($0.absoluteString) }
             TerminalView.pasteboard = NSPasteboard(name: NSPasteboard.Name("dev.plum.debug"))
         }
-        windowController = MainWindowController(model: model)
-        windowController.window?.delegate = self
         // Once a day at most, at launch and while Plum stays open (for days,
         // often); silent unless there is something newer, then a toast.
         if !debug {
@@ -118,7 +118,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         notifications?.delegate = self
         // The Dock badge needs no permission, unlike notifications.
         updateBadge()
+        // Tabs and their shells first: they don't need the window, and
+        // making the window (its first layout most of all) takes longer
+        // than anything else at launch.
         model.start()
+        windowController = MainWindowController(model: model)
+        windowController.window?.delegate = self
         // Someone coming from Orca: offered once what they had there.
         // (Until it has actually asked: Orca may be off on that launch.)
         if !debug, model.state.projects.isEmpty, !UserDefaults.standard.bool(forKey: AppActions.orcaOfferedKey), OrcaImport.cli() != nil {

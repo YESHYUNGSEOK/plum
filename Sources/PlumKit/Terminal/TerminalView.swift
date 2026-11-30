@@ -13,6 +13,7 @@ public final class TerminalView: NSView, NSTextInputClient {
         didSet {
             guard oldValue !== session else { return }
             oldValue?.onDirty = nil
+            oldValue?.releaseRenderState()
             if focused {
                 reportFocus(false, to: oldValue)
                 reportFocus(true, to: session)
@@ -70,6 +71,7 @@ public final class TerminalView: NSView, NSTextInputClient {
         link?.invalidate()
         blinkTimer?.invalidate()
         NotificationCenter.default.removeObserver(self)
+        session?.releaseRenderState() // a closed window's: the tab may stay hidden a long while
     }
 
     // MARK: Layer and geometry

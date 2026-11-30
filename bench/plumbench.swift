@@ -50,9 +50,25 @@ func mainWindow(of pid: pid_t, onScreenOnly: Bool) -> WindowInfo? {
     return nil
 }
 
-func childCount(_ pid: pid_t) -> Int {
+func childCount(_ pid: pid_t) -> Int { children(pid).count }
+
+func children(_ pid: pid_t) -> [pid_t] {
     var buffer = [pid_t](repeating: 0, count: 512)
-    return max(0, Int(proc_listchildpids(pid, &buffer, Int32(MemoryLayout<pid_t>.size * buffer.count))))
+    let count = max(0, Int(proc_listchildpids(pid, &buffer, Int32(MemoryLayout<pid_t>.size * buffer.count))))
+    return Array(buffer.prefix(count)).filter { $0 > 0 }
+}
+
+func path(_ pid: pid_t) -> String {
+    var buffer = [CChar](repeating: 0, count: 4096)
+    return proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 ? String(cString: buffer) : ""
+}
+
+/// Shells the app started: its children, except that a child running the
+/// app's own executable (Plum's terminal host, `--terminal-host`) counts
+/// by its children, the shells it keeps.
+func shellCount(_ pid: pid_t) -> Int {
+    let own = path(pid)
+    return children(pid).reduce(0) { count, child in count + (path(child) == own ? children(child).count : 1) }
 }
 
 /// Asked through Accessibility: NSWorkspace only updates its answer while a
@@ -291,7 +307,7 @@ case "launch":
     var windowMS = -1.0
     var childMS = -1.0
     while (windowMS < 0 || childMS < 0), now() - start < 20_000_000_000 {
-        if childMS < 0, childCount(pid) > 0 { childMS = milliseconds(start, now()) }
+        if childMS < 0, shellCount(pid) > 0 { childMS = milliseconds(start, now()) }
         if windowMS < 0, mainWindow(of: pid, onScreenOnly: true) != nil { windowMS = milliseconds(start, now()) }
         usleep(500)
     }
