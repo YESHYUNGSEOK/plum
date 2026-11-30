@@ -1,0 +1,35 @@
+README.ko.md
+  s_bf0ed424735551::t_b3d33bf1a4f7cd 107-108
+README.md
+  s_bf0ed424735551::t_fc757cd74a2bf8 112-113
+Resources/en.lproj/Localizable.strings
+  s_bf0ed424735551::t_5308dcfe095ca1 145
+Sources/PlumKit/Model/AppModel.swift
+  s_bf0ed424735551::t_4aecf47498a976 34-35,238-251,279-280,354-358,360,362,364,558-567,575-576,586-587,596-631,682-687,699-703,710
+Sources/PlumKit/Model/Models.swift
+  s_bf0ed424735551::t_e3e4aa270b6c47 162-171
+Sources/PlumKit/Model/StatusServer.swift
+  s_bf0ed424735551::t_6f28040f99e64f 124,138,143-156,202-213
+Sources/PlumKit/Terminal/TerminalHost.swift
+  s_bf0ed424735551::t_805e7dc4a89158 45-46,122-127,130-132,137-153,327-328,334,336-337,381-384,393-394,397,437-439,446,547-567,981-983,985-990
+Sources/PlumKit/Terminal/TerminalSession.swift
+  s_bf0ed424735551::t_12c0bfe2a3747a 452-463,469,475-504,569-573,583
+Tests/PlumKitTests/RestoreAfterRestartTests.swift
+  s_bf0ed424735551::t_a0583a71a6b172 1-147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f5849c7e0076c15a91a389e7fc1f553e73ca7658",
+  "prompts": {},
+  "sessions": {
+    "s_bf0ed424735551": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac29605-eee3-4cf1-9703-b5fa4086d055",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "yeshyungseok <eric.nohhyungseok@gmail.com>"
+    }
+  }
+}
