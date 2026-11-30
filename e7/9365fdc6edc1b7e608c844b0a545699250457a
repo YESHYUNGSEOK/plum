@@ -1,0 +1,33 @@
+Sources/PlumKit/Model/AppModel.swift
+  s_bf0ed424735551::t_945c4174071aea 328-329
+Sources/PlumKit/Terminal/TerminalHost.swift
+  s_bf0ed424735551::t_646ebc29405b57 98-124,138,143-154,375,419,474,504,521,540-562,857,861,892-905
+Sources/PlumKit/Terminal/TerminalSession.swift
+  s_bf0ed424735551::t_91daff9f766c77 86-90,199,287-288,604-632,646-658,660-671,673-675
+Sources/PlumKit/Terminal/TerminalView.swift
+  s_bf0ed424735551::t_2b7939af54692b 16,74
+Sources/PlumKit/UI/App.swift
+  s_bf0ed424735551::t_ce9318c9d60f1b 47-48,121-123,125-126
+Tests/PlumKitTests/TerminalMemoryTests.swift
+  s_bf0ed424735551::t_9367811d9c248b 1-111
+bench/plumbench.swift
+  s_bf0ed424735551::t_9b90408c9adcca 53-55,57-71,310
+Sources/PlumKit/Terminal/ScrollbackCompression.swift
+  s_bf0ed424735551::t_3c377dd21b13fb 1-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e79365fdc6edc1b7e608c844b0a545699250457a",
+  "prompts": {},
+  "sessions": {
+    "s_bf0ed424735551": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac29605-eee3-4cf1-9703-b5fa4086d055",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "yeshyungseok <eric.nohhyungseok@gmail.com>"
+    }
+  }
+}
