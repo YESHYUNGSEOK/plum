@@ -124,30 +124,28 @@ public final class TerminalHost {
         let terminate = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
         terminate.setEventHandler { host.terminate() }
         terminate.resume()
-        var beats = 0
         while true {
             sleep(15)
-            beats += 1
-            // ponytail: once a minute, so a hard power-off loses up to a minute of output.
-            if beats % 4 == 0 { host.saveTerminals() }
+            host.saveTerminals()
             if host.idle(for: 60) { exit(0) }
         }
     }
 
-    /// Saves each terminal's output that changed since it was last saved
-    /// (`HostSession.save`).
-    func saveTerminals() {
+    /// Saves the output of each terminal that has printed since it was
+    /// last saved, and then stopped for a while (`HostSession.save`).
+    /// Called every 15 seconds; `final` saves them all, as the host ends.
+    func saveTerminals(final: Bool = false) {
         lock.lock()
         let all = Array(sessions.values)
         lock.unlock()
-        all.forEach { $0.save() }
+        all.forEach { $0.save(final: final) }
     }
 
     private func terminate() -> Never {
         lock.lock()
         terminating = true
         lock.unlock()
-        saveTerminals()
+        saveTerminals(final: true)
         exit(0)
     }
 
@@ -378,10 +376,14 @@ private final class HostSession {
     /// What its agent last reported through a hook, for an app that wasn't
     /// running to hear it.
     private var status: (state: AgentStatus, message: String) = (.idle, "")
-    /// Where its latest output is saved for the app, and whether there is
-    /// output since: after a restart of the Mac the app shows it again.
+    /// Where its latest output is saved for the app: after a restart of
+    /// the Mac the app shows it again. Bytes of output so far, and as they
+    /// were when last saved and at the last `save`.
     private let savePath: String?
-    private var unsaved = false
+    private var printed = 0
+    private var printedWhenSaved = 0
+    private var printedAtLastLook = 0
+    private var looksSinceSaved = 0
 
     var size: (cols: UInt16, rows: UInt16) {
         lock.lock()
@@ -443,7 +445,7 @@ private final class HostSession {
         lock.lock()
         defer { lock.unlock() }
         tail.append(bytes)
-        unsaved = true
+        printed += bytes.count
         streamed += bytes.count
         if let parked { ghostty_terminal_vt_write(parked, bytes.baseAddress!.assumingMemoryBound(to: UInt8.self), bytes.count) }
         if let client, !client.write(bytes) { detachLocked(client) }
@@ -545,15 +547,25 @@ private final class HostSession {
     }
 
     /// Writes the latest output (`tail`, as it came from the program) where
-    /// the app asked, if there is any since the last time: `plum-screen 1
-    /// <cols> <rows>`, a newline, then the bytes. Written under the lock, so
-    /// a terminal that has just ended isn't saved again after it was forgotten.
-    func save() {
+    /// the app asked: `plum-screen 1 <cols> <rows>`, a newline, then the
+    /// bytes. Only if there is output since the last time, and only once it
+    /// has stopped since the last look, or 20 looks (5 minutes) on while it
+    /// doesn't: an agent at work redraws all the time, and each save writes
+    /// the whole tail. Written under the lock, so a terminal that has just
+    /// ended isn't saved again after it was forgotten.
+    // ponytail: a hard power-off loses up to 5 minutes of a busy terminal's
+    // output, and 15-30 seconds of a quiet one's.
+    func save(final: Bool = false) {
         guard let savePath else { return }
         lock.lock()
         defer { lock.unlock() }
-        guard unsaved, !finished else { return }
-        unsaved = false
+        guard printed != printedWhenSaved, !finished else { return }
+        let quiet = printed == printedAtLastLook
+        printedAtLastLook = printed
+        looksSinceSaved += 1
+        guard final || quiet || looksSinceSaved >= 20 else { return }
+        printedWhenSaved = printed
+        looksSinceSaved = 0
         var data = Data("plum-screen 1 \(cols) \(rows)\n".utf8)
         tail.withBytes { data.append(contentsOf: $0) }
         try? data.write(to: URL(fileURLWithPath: savePath), options: .atomic)

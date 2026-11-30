@@ -50,6 +50,33 @@ final class RestoreAfterRestartTests: XCTestCase {
         close(opened.fd)
     }
 
+    func testABusyTerminalIsSavedOnceItStopsOrEveryTwentyLooks() throws {
+        let folder = try temporaryFolder()
+        let socket = NSTemporaryDirectory() + "plum-host-test-\(UUID().uuidString.prefix(8)).sock"
+        let host = TerminalHost(socketPath: socket)
+        try host.listen()
+        defer { unlink(socket) }
+        let client = try XCTUnwrap(TerminalHostClient(socketPath: socket, executable: "/nonexistent"))
+        defer { for session in client.list() { client.close(session.id) } }
+        let id = UUID(), file = folder.appendingPathComponent(id.uuidString)
+        let opened = try XCTUnwrap(client.open(id: id, workspace: UUID(), shell: "/bin/zsh", cwd: folder.path, environment: environment,
+                                               cols: 60, rows: 12, command: "while true; do echo busy; sleep 0.01; done", save: file.path))
+        defer { close(opened.fd) }
+        DispatchQueue.global().async { var buffer = [UInt8](repeating: 0, count: 65536); while read(opened.fd, &buffer, buffer.count) > 0 {} }
+        Thread.sleep(forTimeInterval: 0.5)
+        for look in 1...19 {
+            host.saveTerminals()
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "not while it prints (look \(look))")
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        host.saveTerminals()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "the twentieth look saves it anyway")
+        try FileManager.default.removeItem(at: file)
+        Thread.sleep(forTimeInterval: 0.1) // more output since
+        host.saveTerminals(final: true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "the host ending saves it at once")
+    }
+
     func testASavedScreenKeepsTheTextButNotTheProgramsModes() throws {
         // A program in the alternate screen, with mouse reporting on, then text.
         let raw = Data("plum-screen 1 40 10\n".utf8) + Data("\u{1b}[?1049h\u{1b}[?1000hhello \u{1b}[1mworld\u{1b}[0m".utf8)
