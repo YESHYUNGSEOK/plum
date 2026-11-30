@@ -41,15 +41,14 @@ STAGED="$BUILD_DIR/GhosttyVt.xcframework"
 xcodebuild -create-xcframework \
   -library "$BUILT/libghostty-vt.a" -headers "$BUILT/Headers" \
   -output "$STAGED" >/dev/null
+# The prior artifact goes with the build folder once the new one is in place:
+# two builds of the same source differ by a few bytes, so keeping each prior
+# one left a 27 MB copy per run.
+mkdir -p "$ROOT/Vendor"
 if [ -e "$OUT" ]; then
-  if ! diff -qr "$STAGED" "$OUT" >/dev/null; then
-    BACKUP="$TOOLS/ghostty-vt-backup.$(date +%Y%m%d%H%M%S).$$.xcframework"
-    mv "$OUT" "$BACKUP"
-    mv "$STAGED" "$OUT" || { mv "$BACKUP" "$OUT"; exit 1; }
-    echo "Preserved prior Vendor artifact: $BACKUP"
-  fi
+  mv "$OUT" "$BUILD_DIR/prior.xcframework"
+  mv "$STAGED" "$OUT" || { mv "$BUILD_DIR/prior.xcframework" "$OUT"; exit 1; }
 else
-  mkdir -p "$ROOT/Vendor"
   mv "$STAGED" "$OUT"
 fi
 if [ -e "$ROOT/Vendor/LICENSE-ghostty" ]; then
