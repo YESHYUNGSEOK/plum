@@ -569,7 +569,7 @@ private final class HostSession {
         var terminal: GhosttyTerminal?
         guard ghostty_terminal_new(nil, &terminal, cols, rows) == GHOSTTY_SUCCESS, let terminal else { return nil }
         // As the app sets up its own (TerminalSession.configure).
-        var scrollback = 10_000_000
+        var scrollback = 50_000_000
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &scrollback)
         var kittyImageBytes: UInt64 = 0
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, &kittyImageBytes)

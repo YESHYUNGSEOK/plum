@@ -107,8 +107,10 @@ public struct AppSettings: Codable, Equatable {
     public var shellIntegration = true
     public var cursorShape = TerminalSession.CursorShape.block
     public var cursorBlinks = false
-    /// Output kept to scroll back to, per tab.
-    public var scrollbackMB = 10
+    /// Output kept to scroll back to, per tab: some 47,000 lines 120 columns
+    /// wide. History that stops changing is compressed: 50 then takes about
+    /// what 10 took uncompressed at worst, a third of it for most output.
+    public var scrollbackMB = 50
     public var accent = AccentChoice.plum
 
     public static let defaultClaudeCommand = "claude --settings \"$PLUM_CLAUDE_SETTINGS\""
@@ -166,6 +168,7 @@ public struct AppState: Codable, Equatable {
     public var workspaces: [Workspace] = []
     public var settings = AppSettings()
     private var securityDefaultsVersion = 1
+    private var scrollbackDefaultsVersion = 1
     /// The workspace selected when the app last ran.
     public var lastSelection: UUID?
     /// The sidebar's width as the user dragged it; nil for the default.
@@ -191,6 +194,10 @@ public struct AppState: Codable, Equatable {
         if (try container.decodeIfPresent(Int.self, forKey: .securityDefaultsVersion) ?? 0) < 1 {
             settings.agentPermission = .own
             settings.trustWorkspaces = false
+        }
+        // 10 MB was the default before history was compressed.
+        if (try container.decodeIfPresent(Int.self, forKey: .scrollbackDefaultsVersion) ?? 0) < 1, settings.scrollbackMB == 10 {
+            settings.scrollbackMB = AppSettings().scrollbackMB
         }
         lastSelection = try container.decodeIfPresent(UUID.self, forKey: .lastSelection)
         sidebarWidth = try container.decodeIfPresent(Double.self, forKey: .sidebarWidth)
