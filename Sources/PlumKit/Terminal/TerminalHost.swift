@@ -97,17 +97,33 @@ public final class TerminalHost {
         return names.contains { name in
             guard name.hasPrefix("plum-host-"), name.hasSuffix(".sock"),
                   name.contains(mark + ".") || name.contains(mark + "-"), !asked.contains(folder + name) else { return false }
-            var address = sockaddr_un()
-            address.sun_family = sa_family_t(AF_UNIX)
-            let path = Array((folder + name).utf8)
-            guard path.count < MemoryLayout.size(ofValue: address.sun_path) else { return false }
-            withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: path) }
-            let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-            guard fd >= 0 else { return false }
-            defer { close(fd) }
-            return withUnsafePointer(to: &address) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) == 0 }
-            }
+            return isListening(folder + name)
+        }
+    }
+
+    /// Whether something listens on the socket at `path`. Only connects; nothing is sent.
+    static func isListening(_ path: String) -> Bool {
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        let bytes = Array(path.utf8)
+        guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { return false }
+        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: bytes) }
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        return withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) == 0 }
+        }
+    }
+
+    /// Starts the store's host at app launch if it isn't running, without
+    /// waiting: it gets ready while AppKit and the window do, and the shells
+    /// of the first tabs start sooner. The app's client then waits for this
+    /// one instead of starting another.
+    public static func prelaunch(store: Store, executable: String) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let path = socketPath(for: store) // reads this build's code, as the app would anyway
+            if !isListening(path) { TerminalHostClient.launchOnce(executable: executable, socketPath: path) }
         }
     }
 
@@ -127,6 +143,7 @@ public final class TerminalHost {
         while true {
             sleep(15)
             host.saveTerminals()
+            host.compressScrollback()
             if host.idle(for: 60) { exit(0) }
         }
     }
@@ -147,6 +164,18 @@ public final class TerminalHost {
         lock.unlock()
         saveTerminals(final: true)
         exit(0)
+    }
+
+    /// Bytes the terminal with `id` holds while the host parses it itself.
+    func parkedResidentBytes(_ id: UUID) -> UInt64 { session(id.uuidString)?.parkedResidentBytes ?? 0 }
+
+    /// Compresses the scrollback of the terminals it parses itself (no app
+    /// attached) that stopped changing since the last call.
+    func compressScrollback() {
+        lock.lock()
+        let all = Array(sessions.values)
+        lock.unlock()
+        all.forEach { $0.compressScrollback() }
     }
 
     func idle(for seconds: TimeInterval) -> Bool {
@@ -373,6 +402,7 @@ private final class HostSession {
     private var parked: GhosttyTerminal?
     /// The program has ended; nothing can attach any more.
     private var finished = false
+    private var compression = ScrollbackCompression.Watch()
     /// What its agent last reported through a hook, for an app that wasn't
     /// running to hear it.
     private var status: (state: AgentStatus, message: String) = (.idle, "")
@@ -432,6 +462,7 @@ private final class HostSession {
             client = nil
             if let parked { ghostty_terminal_free(parked) }
             parked = nil
+            compression = ScrollbackCompression.Watch() // another terminal, or none
             lock.unlock()
             close(master)
             var status: Int32 = 0
@@ -489,6 +520,7 @@ private final class HostSession {
         let screen = parked.map(Self.screen) ?? Data()
         if let parked { ghostty_terminal_free(parked) }
         parked = nil
+        compression = ScrollbackCompression.Watch() // another terminal, or none
         client = connection
         streamed = screen.count
         connection.writeJSON(["ok": true, "pid": Int(pid), "cols": Int(cols), "rows": Int(rows),
@@ -518,6 +550,7 @@ private final class HostSession {
         connection.shutdown()
         if parked == nil {
             parked = makeTerminal()
+            compression = ScrollbackCompression.Watch() // another terminal, or none
             tail.withBytes { feed(parked, $0) }
         }
     }
@@ -534,6 +567,7 @@ private final class HostSession {
         let missing = max(0, streamed - received)
         tail.withBytes { feed(terminal, UnsafeRawBufferPointer(rebasing: $0.suffix(missing))) }
         parked = terminal
+        compression = ScrollbackCompression.Watch() // another terminal, or none
     }
 
     func resize(cols: UInt16, rows: UInt16, width: UInt16, height: UInt16) {
@@ -581,6 +615,29 @@ private final class HostSession {
         lock.lock()
         defer { lock.unlock() }
         if let savePath { unlink(savePath) }
+    }
+
+    /// See `TerminalHost.compressScrollback`. The lock is let go between
+    /// steps, so output waits a few milliseconds at most.
+    func compressScrollback() {
+        lock.lock()
+        guard let terminal = parked, ScrollbackCompression.isDue(terminal, &compression) else { return lock.unlock() }
+        lock.unlock()
+        while true {
+            lock.lock()
+            // Attached again meanwhile: the app's terminal is the one that counts now.
+            guard let terminal = parked else { compression = ScrollbackCompression.Watch(); return lock.unlock() }
+            let more = ScrollbackCompression.step(terminal, &compression)
+            lock.unlock()
+            if !more { return }
+        }
+    }
+
+    /// Bytes the parked terminal holds; 0 while an app is attached.
+    var parkedResidentBytes: UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return parked.map(ScrollbackCompression.residentBytes) ?? 0
     }
 
     /// Closing a tab ends its shell, and with it the programs it started.
@@ -877,11 +934,11 @@ public final class TerminalHostClient: @unchecked Sendable {
         trustedLegacy = nil
         if hello() { return }
         if rejectedHost { return nil }
-        Self.launch(executable: executable, socketPath: socketPath)
+        Self.launchOnce(executable: executable, socketPath: socketPath)
         let deadline = Date().addingTimeInterval(2)
         while Date() < deadline {
             if hello() { return }
-            usleep(20_000)
+            usleep(2_000) // a host is ready some 25 ms after it starts
         }
         return nil
     }
@@ -910,6 +967,20 @@ public final class TerminalHostClient: @unchecked Sendable {
               acceptedVersions.contains(version) else { return false }
         self.version = version
         return true
+    }
+
+    private static let launchLock = NSLock()
+    nonisolated(unsafe) private static var launched: [String: Date] = [:]
+
+    /// Starts the host for `socketPath`, unless this app started one in the
+    /// last two seconds (`TerminalHost.prelaunch`, at launch) that is still
+    /// getting ready: a host is ready some 25 ms after it starts.
+    static func launchOnce(executable: String, socketPath: String) {
+        launchLock.lock()
+        let starting = launched[socketPath].map { Date().timeIntervalSince($0) < 2 } ?? false
+        if !starting { launched[socketPath] = Date() }
+        launchLock.unlock()
+        if !starting { launch(executable: executable, socketPath: socketPath) }
     }
 
     /// Starts the host in a session of its own, so it outlives the app and

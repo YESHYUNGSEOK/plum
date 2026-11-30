@@ -83,7 +83,11 @@ public final class TerminalSession {
     let termLock = NSLock()
     let renderLock = NSLock()
     private(set) var terminal: GhosttyTerminal
-    private(set) var renderState: GhosttyRenderState
+    /// The copy of the screen a view draws from: made at a view's first
+    /// frame and let go when no view shows the terminal any more
+    /// (`releaseRenderState`). It is some 400 KB for a full window, and
+    /// keeping it current is work a hidden tab doesn't need.
+    private var renderState: GhosttyRenderState?
     private let keyEncoder: GhosttyKeyEncoder
     private let keyEvent: GhosttyKeyEvent
     // Made when first needed: most terminals never see a mouse or a search.
@@ -150,16 +154,13 @@ public final class TerminalSession {
         writeQueue = DispatchQueue(label: "plum.terminal.write", qos: .userInteractive)
 
         var term: GhosttyTerminal?
-        var render: GhosttyRenderState?
         var encoder: GhosttyKeyEncoder?
         var event: GhosttyKeyEvent?
         guard ghostty_terminal_new(nil, &term, cols, rows) == GHOSTTY_SUCCESS, let term,
-              ghostty_render_state_new(nil, &render) == GHOSTTY_SUCCESS, let render,
               ghostty_key_encoder_new(nil, &encoder) == GHOSTTY_SUCCESS, let encoder,
               ghostty_key_event_new(nil, &event) == GHOSTTY_SUCCESS, let event
         else { fatalError("libghostty-vt: out of memory creating a terminal") }
         terminal = term
-        renderState = render
         keyEncoder = encoder
         keyEvent = event
 
@@ -195,7 +196,7 @@ public final class TerminalSession {
         }
         ghostty_key_event_free(keyEvent)
         ghostty_key_encoder_free(keyEncoder)
-        ghostty_render_state_free(renderState)
+        if let renderState { ghostty_render_state_free(renderState) }
         ghostty_terminal_free(terminal)
     }
 
@@ -283,7 +284,8 @@ public final class TerminalSession {
                 let now = DispatchTime.now().uptimeNanoseconds
                 if now &- session.holdCapturedAt >= 8_000_000 {
                     session.renderLock.lock()
-                    ghostty_render_state_update(session.renderState, terminal)
+                    // Not for a terminal no view shows: nothing would draw it.
+                    if let state = session.renderState { ghostty_render_state_update(state, terminal) }
                     session.renderLock.unlock()
                     session.holdCapturedAt = now
                 }
@@ -644,6 +646,35 @@ public final class TerminalSession {
         return body(terminal)
     }
 
+    // MARK: Scrollback compression
+
+    // Guarded by termLock.
+    private var compression = ScrollbackCompression.Watch()
+
+    /// Compresses the scrollback if it is unchanged since the last call:
+    /// on a background queue, a few milliseconds at a time, and never
+    /// waiting for the terminal (it tries again later). Main thread, every
+    /// few seconds.
+    func compressScrollbackIfSettled() {
+        guard termLock.try() else { return }
+        let due = ScrollbackCompression.isDue(terminal, &compression)
+        termLock.unlock()
+        if due { ScrollbackCompression.queue.async { [weak self] in self?.compressStep() } }
+    }
+
+    private func compressStep() {
+        guard termLock.try() else {
+            ScrollbackCompression.queue.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.compressStep() }
+            return
+        }
+        let more = ScrollbackCompression.step(terminal, &compression)
+        termLock.unlock()
+        if more { ScrollbackCompression.queue.asyncAfter(deadline: .now() + 0.001) { [weak self] in self?.compressStep() } }
+    }
+
+    /// Memory the terminal's screens hold, scrollback included.
+    var residentBytes: UInt64 { withTerminal(ScrollbackCompression.residentBytes) }
+
     // MARK: Rendering
 
     /// Brings the render state up to date and runs `body` on it. Main thread.
@@ -656,13 +687,37 @@ public final class TerminalSession {
             ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_MODE, &mode)
             held = false
         }
-        let update = !held
         renderLock.lock()
-        if update { ghostty_render_state_begin_update(renderState, terminal) }
+        let state: GhosttyRenderState
+        if let renderState {
+            state = renderState
+        } else {
+            var made: GhosttyRenderState?
+            guard ghostty_render_state_new(nil, &made) == GHOSTTY_SUCCESS, let made else { fatalError("libghostty-vt: out of memory") }
+            renderState = made
+            state = made
+        }
+        // A new copy is filled even mid-update: it has no complete frame to keep.
+        let update = !held || state != renderStateDrawn
+        renderStateDrawn = state
+        if update { ghostty_render_state_begin_update(state, terminal) }
         termLock.unlock()
-        if update { ghostty_render_state_end_update(renderState) }
+        if update { ghostty_render_state_end_update(state) }
         defer { renderLock.unlock() }
-        return body(renderState)
+        return body(state)
+    }
+
+    /// The render state the last frame was drawn from. Guarded by renderLock.
+    private var renderStateDrawn: GhosttyRenderState?
+
+    /// No view shows the terminal any more: its copy of the screen goes,
+    /// until one does again.
+    func releaseRenderState() {
+        renderLock.lock()
+        defer { renderLock.unlock() }
+        if let renderState { ghostty_render_state_free(renderState) }
+        renderState = nil
+        renderStateDrawn = nil
     }
 
     // MARK: Input
