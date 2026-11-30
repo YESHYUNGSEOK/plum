@@ -1,0 +1,23 @@
+Sources/PlumKit/Model/WorkspaceService.swift
+  s_4efa6bd05843e6::t_8aab0ae7073a63 48-49
+Tests/PlumKitTests/RemovalLossesTests.swift
+  s_4efa6bd05843e6::t_fd3b3c18262796 14,43-44,48-49
+scripts/build-vt.sh
+  s_4efa6bd05843e6::t_600b25f200e034 44-47,49-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e39c2a74af53f705fb3157f6da5aa0c2ea472154",
+  "prompts": {},
+  "sessions": {
+    "s_4efa6bd05843e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8b5e185-75ea-4163-b050-4b63a16f6262",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "yeshyungseok <eric.nohhyungseok@gmail.com>"
+    }
+  }
+}
