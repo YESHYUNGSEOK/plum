@@ -13,8 +13,14 @@ enum TerminalIO {
     /// the thread reads on without sleeping, and when nothing is there it
     /// reads again for up to 20 µs before it sleeps in poll(2). Reading `cat`
     /// of 100 MB of text on this Mac (M4 Pro): blocking reads 147-197 MB/s,
-    /// this 317-345, at about the same CPU per byte. Idle, it costs one 20 µs
-    /// look after each burst.
+    /// this 317-345, at about the same CPU per byte.
+    ///
+    /// It looks again only once a flood is under way: 64 KB without a pause
+    /// of 1 ms. Output at a pace (an agent at work, a log at 1 MB/s) comes in
+    /// bursts of a few kilobytes, and between the kilobytes of a burst that
+    /// look found nothing more often than not: 9 tabs of logs at 1 MB/s each
+    /// took 390-550 ms of CPU a second in the host and the app together,
+    /// 330-400 looking only in a flood, with `cat` read as fast as before.
     ///
     /// With `batching`, what arrives in quick succession goes out as one
     /// batch: when a pause comes, the buffer fills, or the batch is 2 ms old.
@@ -29,12 +35,14 @@ enum TerminalIO {
         _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
         var filled = 0
         var batchStarted: UInt64 = 0
+        var sincePause = 0 // bytes read since the last pause of 1 ms
         enum Got { case data, nothing, end }
         func readSome() -> Got {
             let n = read(fd, buffer.baseAddress! + filled, capacity - filled)
             if n > 0 {
                 if filled == 0 { batchStarted = mach_absolute_time() }
                 filled += n
+                sincePause += n
                 return .data
             }
             if n == 0 { return .end } // the other end closed
@@ -47,7 +55,7 @@ enum TerminalIO {
         }
         while true {
             var got = readSome()
-            if got == .nothing {
+            if got == .nothing, sincePause >= 64 * 1024 {
                 // Look again for a moment before sleeping. By reading: a read
                 // sees new output much sooner than poll(2) with no timeout
                 // does (330 MB/s against 140 in the same test).
@@ -62,7 +70,9 @@ enum TerminalIO {
             case .nothing:
                 guard flush() else { return }
                 var waiting = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+                let asleep = mach_absolute_time()
                 while poll(&waiting, 1, -1) < 0, errno == EINTR {}
+                if mach_absolute_time() &- asleep >= ticks.pause { sincePause = 0 }
             case .end:
                 _ = flush()
                 return
@@ -91,10 +101,10 @@ enum TerminalIO {
         return true
     }
 
-    private static let ticks: (spin: UInt64, maxBatchAge: UInt64) = {
+    private static let ticks: (spin: UInt64, maxBatchAge: UInt64, pause: UInt64) = {
         var timebase = mach_timebase_info_data_t()
         mach_timebase_info(&timebase)
         let perMicrosecond = 1000 * UInt64(timebase.denom) / UInt64(timebase.numer)
-        return (spin: 20 * perMicrosecond, maxBatchAge: 2000 * perMicrosecond)
+        return (spin: 20 * perMicrosecond, maxBatchAge: 2000 * perMicrosecond, pause: 1000 * perMicrosecond)
     }()
 }

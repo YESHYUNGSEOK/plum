@@ -325,6 +325,8 @@ public final class AppModel {
         }
         if beats % 90 == 0 { refreshPullRequests() }
         for tab in tabs.values.joined() {
+            // History that stopped changing since the last beat takes 70–90% less memory compressed.
+            tab.session.compressScrollbackIfSettled()
             if beats % 2 == 0 {
                 let ports = tab.session.listeningPorts()
                 if tab.ports != ports { tab.ports = ports }
