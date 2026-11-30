@@ -121,8 +121,8 @@ public struct AgentReport: Equatable, Sendable, Codable {
 /// the newer session's model, and a session older than yesterday isn't
 /// found; pass the session id through the hook if that matters.
 public enum CodexSessions {
-    public static func report(in folder: String, home: String = (CodexHooks.file() as NSString).deletingLastPathComponent,
-                              now: Date = Date()) -> AgentReport? {
+    /// The sessions in `folder` of the last two days, the latest written first.
+    static func sessions(in folder: String, home: String, now: Date) -> [(file: URL, data: Data)] {
         let manager = FileManager.default
         let days = [now, now.addingTimeInterval(-86400)].map { day -> URL in
             let parts = Calendar.current.dateComponents([.year, .month, .day], from: day)
@@ -133,12 +133,69 @@ public enum CodexSessions {
             .filter { $0.lastPathComponent.hasPrefix("rollout-") && $0.pathExtension == "jsonl" }
             .sorted { modified($0) > modified($1) }
         let marker = Data("\"cwd\":\"\(folder)\"".utf8)
-        for file in files.prefix(8) {
+        return files.prefix(8).compactMap { file in
             // The session's first record names its folder. Mapped, not read: only what is searched is paged in.
-            guard let data = try? Data(contentsOf: file, options: .mappedIfSafe), data.prefix(1 << 16).range(of: marker) != nil else { continue }
-            return AgentReport.codex(session: data)
+            guard let data = try? Data(contentsOf: file, options: .mappedIfSafe), data.prefix(1 << 16).range(of: marker) != nil else { return nil }
+            return (file, data)
         }
-        return nil
+    }
+
+    static func newest(in folder: String, home: String, now: Date) -> (file: URL, data: Data)? {
+        sessions(in: folder, home: home, now: now).first
+    }
+
+    public static func report(in folder: String, home: String = (CodexHooks.file() as NSString).deletingLastPathComponent,
+                              now: Date = Date()) -> AgentReport? {
+        newest(in: folder, home: home, now: now).map { AgentReport.codex(session: $0.data) }
+    }
+
+    /// The conversation Codex process `pid`, in `folder`, has going.
+    public static func session(of pid: pid_t, in folder: String, taken: Set<String>) -> AgentSession? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        let started = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size
+            ? Date(timeIntervalSince1970: Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1e6) : nil
+        return session(in: folder, started: started, arguments: arguments(of: pid), taken: taken)
+    }
+
+    /// Codex holds no session file open and its hooks aren't asked for the
+    /// id, so a process's conversation is worked out: the one
+    /// `codex resume <id>` names; else the first session in the folder
+    /// begun after the process started that another tab (`taken`) doesn't
+    /// have; else the folder's latest.
+    // ponytail: a conversation picked with /resume inside Codex is found
+    // only as the folder's latest.
+    static func session(in folder: String, started: Date?, arguments: [String], taken: Set<String>,
+                        home: String = (CodexHooks.file() as NSString).deletingLastPathComponent, now: Date = Date()) -> AgentSession? {
+        func found(_ id: String) -> AgentSession? { UUID(uuidString: id) == nil ? nil : AgentSession(program: .codex, id: id.lowercased(), folder: folder) }
+        if let at = arguments.firstIndex(of: "resume"), at + 1 < arguments.count, let named = found(arguments[at + 1]) { return named }
+        let all = sessions(in: folder, home: home, now: now).map { (id: String($0.file.deletingPathExtension().lastPathComponent.suffix(36)), began: began($0.data)) }
+        if let started, let mine = all.filter({ ($0.began ?? .distantPast) >= started.addingTimeInterval(-2) && !taken.contains($0.id.lowercased()) })
+            .min(by: { $0.began! < $1.began! }) {
+            return found(mine.id)
+        }
+        return all.first.flatMap { found($0.id) }
+    }
+
+    /// When a session began: its first record's time.
+    private static func began(_ data: Data) -> Date? {
+        let first = data.prefix(1 << 16).split(separator: 10, maxSplits: 1).first ?? Data()
+        guard let record = try? JSONSerialization.jsonObject(with: first) as? [String: Any], let said = record["timestamp"] as? String else { return nil }
+        let format = ISO8601DateFormatter()
+        format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return format.date(from: said)
+    }
+
+    /// A process's arguments, from the kernel (`KERN_PROCARGS2`: the count, the executable's path, then each argument).
+    static func arguments(of pid: pid_t) -> [String] {
+        var query: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard sysctl(&query, 3, nil, &size, nil, 0) == 0, size > 4 else { return [] }
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctl(&query, 3, &buffer, &size, nil, 0) == 0, size > 4 else { return [] }
+        let count = Int(buffer.withUnsafeBytes { $0.load(as: Int32.self) })
+        let parts = buffer[4..<size].split(separator: 0, omittingEmptySubsequences: true).map { String(decoding: $0, as: UTF8.self) }
+        return Array(parts.dropFirst().prefix(count))
     }
 
     private static func modified(_ file: URL) -> Date {
@@ -184,6 +241,18 @@ public enum ClaudeSessions {
         }
         guard let model = last("\"model\":\"claude-") else { return nil }
         return AgentReport(model: displayName(model), effort: last("\"effort\":\"").map { sanitizeForDisplay($0, limit: 12) })
+    }
+
+    /// The conversation Claude Code process `pid` has going: Claude keeps a
+    /// file for each one running (`sessions/<pid>.json` in its config folder).
+    /// ponytail: an undocumented file; a Claude without it isn't offered again.
+    public static func session(of pid: pid_t, environment: [String: String] = ProcessInfo.processInfo.environment,
+                               home: String = NSHomeDirectory()) -> AgentSession? {
+        let config = environment["CLAUDE_CONFIG_DIR"] ?? (home as NSString).appendingPathComponent(".claude")
+        guard let data = FileManager.default.contents(atPath: "\(config)/sessions/\(pid).json"), data.count < 1 << 16,
+              let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any], (file["pid"] as? NSNumber)?.int32Value == pid,
+              let id = file["sessionId"] as? String, UUID(uuidString: id) != nil, let folder = file["cwd"] as? String else { return nil }
+        return AgentSession(program: .claude, id: id, folder: folder)
     }
 
     /// "opus-5-5-20270101" → "Opus 5.5", as Claude Code's own display name.

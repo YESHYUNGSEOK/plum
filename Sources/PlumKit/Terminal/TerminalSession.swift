@@ -451,18 +451,7 @@ public final class TerminalSession {
     /// cursor and keyboard state that differ from a new terminal's. Not the
     /// palette: the colors are the app's, not the screen's.
     static func formatVT(_ terminal: GhosttyTerminal) -> Data {
-        var formatter: GhosttyFormatter?
-        guard ghostty_formatter_terminal_new(nil, &formatter, terminal) == GHOSTTY_SUCCESS, let formatter else { return Data() }
-        defer { ghostty_formatter_free(formatter) }
-        var emit = GHOSTTY_FORMATTER_FORMAT_VT
-        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_EMIT, &emit)
-        var extras = GhosttyFormatterExtras(GHOSTTY_FORMATTER_EXTRAS_ALL) & ~GhosttyFormatterExtras(GHOSTTY_FORMATTER_EXTRA_PALETTE)
-        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_EXTRAS, &extras)
-        var bytes: UnsafeMutablePointer<UInt8>?
-        var length = 0
-        guard ghostty_formatter_format_alloc(formatter, nil, &bytes, &length) == GHOSTTY_SUCCESS, let bytes else { return Data() }
-        defer { ghostty_free(nil, bytes, length) }
-        var screen = Data(bytes: bytes, count: length)
+        var screen = format(terminal, extras: GhosttyFormatterExtras(GHOSTTY_FORMATTER_EXTRAS_ALL) & ~GhosttyFormatterExtras(GHOSTTY_FORMATTER_EXTRA_PALETTE))
         // The title a program gave its window isn't part of the screen; an
         // agent's names its conversation, so it comes along too.
         var title = GhosttyString()
@@ -471,6 +460,57 @@ public final class TerminalSession {
             if !text.isEmpty { screen.append(contentsOf: Array("\u{1b}]2;\(text)\u{1b}\\".utf8)) }
         }
         return screen
+    }
+
+    private static func format(_ terminal: GhosttyTerminal, extras: GhosttyFormatterExtras) -> Data {
+        var formatter: GhosttyFormatter?
+        guard ghostty_formatter_terminal_new(nil, &formatter, terminal) == GHOSTTY_SUCCESS, let formatter else { return Data() }
+        defer { ghostty_formatter_free(formatter) }
+        var emit = GHOSTTY_FORMATTER_FORMAT_VT
+        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_EMIT, &emit)
+        var extras = extras
+        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_EXTRAS, &extras)
+        var bytes: UnsafeMutablePointer<UInt8>?
+        var length = 0
+        guard ghostty_formatter_format_alloc(formatter, nil, &bytes, &length) == GHOSTTY_SUCCESS, let bytes else { return Data() }
+        defer { ghostty_free(nil, bytes, length) }
+        return Data(bytes: bytes, count: length)
+    }
+
+    /// What a terminal the host saved (`HostSession.save`) showed, as text
+    /// and colors only: the modes its program had set (an alternate screen,
+    /// mouse reporting) don't carry over to the shell shown under it.
+    static func savedScreen(_ file: Data) -> Data? {
+        guard let newline = file.firstIndex(of: 10) else { return nil }
+        let header = file[..<newline].split(separator: 32).map { String(decoding: $0, as: UTF8.self) }
+        guard header.count == 4, header[0] == "plum-screen", header[1] == "1",
+              let cols = UInt16(header[2]), let rows = UInt16(header[3]), cols > 0, rows > 0 else { return nil }
+        var terminal: GhosttyTerminal?
+        guard ghostty_terminal_new(nil, &terminal, cols, rows) == GHOSTTY_SUCCESS, let terminal else { return nil }
+        defer { ghostty_terminal_free(terminal) }
+        var scrollback = 10_000_000
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &scrollback)
+        file[(newline + 1)...].withUnsafeBytes { bytes in
+            if let base = bytes.baseAddress, bytes.count > 0 { ghostty_terminal_vt_write(terminal, base.assumingMemoryBound(to: UInt8.self), bytes.count) }
+        }
+        return format(terminal, extras: GhosttyFormatterExtras(0))
+    }
+
+    /// What a tab opened again after a restart shows above its new shell:
+    /// the saved screen, and a line saying it is from before the restart.
+    static func reopenedScreen(_ file: Data) -> Data? {
+        savedScreen(file).map { $0 + Data("\r\n\u{1b}[2m── \(String(localized: "재시동 전 출력")) ──\u{1b}[0m\r\n".utf8) }
+    }
+
+    /// Shows `screen` (VT sequences) before anything runs in the terminal.
+    /// Nothing is answered: there is no program to answer yet.
+    public func show(_ screen: Data) {
+        precondition(pty == nil, "session already started")
+        termLock.lock()
+        defer { termLock.unlock() }
+        screen.withUnsafeBytes { bytes in
+            if let base = bytes.baseAddress, bytes.count > 0 { ghostty_terminal_vt_write(terminal, base.assumingMemoryBound(to: UInt8.self), bytes.count) }
+        }
     }
 
     /// Parses output read from the pty. Reader thread.
@@ -534,6 +574,11 @@ public final class TerminalSession {
     }
 
     public func foregroundProgram() -> String? {
+        foregroundProcess().map { Self.programName($0) ?? String(localized: "알 수 없는 프로그램") }
+    }
+
+    /// The process leading the foreground group, or nil at the shell's prompt.
+    public func foregroundProcess() -> pid_t? {
         guard pid > 0 else { return nil }
         // The shell's terminal's foreground group, read from the process:
         // a terminal the host keeps has no pty here to ask.
@@ -543,7 +588,7 @@ public final class TerminalSession {
         guard sysctl(&query, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
         let group = info.kp_eproc.e_tpgid
         guard group > 0, group != pid else { return nil }
-        return Self.programName(group) ?? String(localized: "알 수 없는 프로그램")
+        return group
     }
 
     /// What a process runs. Claude Code's own installer runs it as
