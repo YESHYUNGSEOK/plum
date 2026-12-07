@@ -1,0 +1,29 @@
+Tests/PlumKitTests/WorkspaceServiceTests.swift
+  s_4c9cd04b13384e::t_9a33846b320b72 406-407,416-418,420-425
+Sources/PlumKit/Model/StatusServer.swift
+  s_f5eb5a4f3f26bb::t_67ddf35ca66ca7 34-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "92ea61a5ee7f82386000b2b399469aa7eaeca9f5",
+  "prompts": {},
+  "sessions": {
+    "s_4c9cd04b13384e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24dc1-6e18-7320-861b-6591c6f1f61e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "yeshyungseok <eric.nohhyungseok@gmail.com>"
+    },
+    "s_f5eb5a4f3f26bb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_f5eb5a4f3f26bb",
+        "model": "unknown"
+      },
+      "human_author": "yeshyungseok <eric.nohhyungseok@gmail.com>"
+    }
+  }
+}
