@@ -31,7 +31,12 @@ public enum StatusMessage {
         let ended: Set = ["idle", "done", "success", "succeeded", "complete", "completed", "finished", "failed", "error",
                           "terminated", "exited", "aborted", "expired", "skipped", "crashed", "killed", "cancelled", "canceled", "timed_out"]
         let running = (input["background_tasks"] as? [[String: Any]] ?? []).filter {
-            !ended.contains(($0["status"] as? String ?? "").lowercased())
+            let type = ($0["type"] as? String ?? "").lowercased()
+            // Never wakes it, and Claude Code asks hosts to leave it out of activity: a live-update
+            // watcher, kept open for the rest of the session once it publishes an artifact or a doc
+            // (the only monitor with neither a command nor an MCP server), memory consolidation, auto mode's scan.
+            let quiet = type == "dream" || type == "auto-mode scan" || (type == "monitor" && $0["command"] == nil && $0["server"] == nil)
+            return !quiet && !ended.contains(($0["status"] as? String ?? "").lowercased())
         }
         if running.contains(where: { ["subagent", "teammate"].contains(($0["type"] as? String ?? "").lowercased()) }) {
             return (.working, message)
