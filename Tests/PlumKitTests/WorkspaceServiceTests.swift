@@ -403,7 +403,8 @@ final class WorkspaceServiceTests: XCTestCase {
 
     /// A finished turn is done, unless Claude Code says work is still in
     /// flight: a subagent keeps it working; a command, a monitor or a
-    /// scheduled wakeup means it is monitoring.
+    /// scheduled wakeup means it is monitoring; work that won't wake it
+    /// doesn't count.
     func testAStopIsDoneWorkingOrMonitoringByWhatIsStillInFlight() {
         let id = UUID()
         func stop(_ json: String) -> (AgentStatus, String)? {
@@ -412,8 +413,16 @@ final class WorkspaceServiceTests: XCTestCase {
         XCTAssertEqual(stop(#"{"last_assistant_message":"리팩터링을 마쳤습니다.","background_tasks":[],"session_crons":[]}"#)?.0, .done)
         XCTAssertEqual(stop(#"{"last_assistant_message":"리팩터링을 마쳤습니다.","background_tasks":[]}"#)?.1, "리팩터링을 마쳤습니다.", "the answer, for the notification")
         XCTAssertEqual(stop(#"{"background_tasks":[{"id":"t1","type":"shell","status":"running","command":"npm run dev"}]}"#)?.0, .monitoring)
-        XCTAssertEqual(stop(#"{"background_tasks":[{"id":"t2","type":"monitor","status":"running"}]}"#)?.0, .monitoring)
+        // The Monitor tool's task carries its command, an MCP server's monitor its server.
+        XCTAssertEqual(stop(#"{"background_tasks":[{"id":"t2","type":"monitor","status":"running","command":"tail -f log"}]}"#)?.0, .monitoring)
+        XCTAssertEqual(stop(#"{"background_tasks":[{"id":"t5","type":"monitor","status":"running","server":"s","tool":"t"}]}"#)?.0, .monitoring)
         XCTAssertEqual(stop(#"{"background_tasks":[],"session_crons":[{"id":"c1","schedule":"*/5 * * * *","recurring":true}]}"#)?.0, .monitoring)
+        // Work that never wakes the agent: a live-update watcher (an artifact
+        // or doc it published, kept open for the rest of the session), memory
+        // consolidation, auto mode's scan.
+        XCTAssertEqual(stop(#"{"background_tasks":[{"id":"w1","type":"monitor","status":"running","description":"artifact"}]}"#)?.0, .done)
+        XCTAssertEqual(stop(#"{"background_tasks":[{"id":"d1","type":"dream","status":"running"},{"id":"s1","type":"auto-mode scan","status":"running"}]}"#)?.0, .done)
+        XCTAssertEqual(stop(#"{"background_tasks":[{"id":"w2","type":"monitor","status":"running"},{"id":"t6","type":"shell","status":"running","command":"npm run dev"}]}"#)?.0, .monitoring)
         XCTAssertEqual(stop(#"{"background_tasks":[{"id":"t3","type":"shell","status":"running"},{"id":"a1","type":"subagent","status":"running"}]}"#)?.0, .working)
         XCTAssertEqual(stop(#"{"background_tasks":[{"id":"t4","type":"shell","status":"completed"}]}"#)?.0, .done, "finished tasks don't count")
         XCTAssertEqual(stop("not json")?.0, .done)
