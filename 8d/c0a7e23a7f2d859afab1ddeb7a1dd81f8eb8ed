@@ -1,0 +1,21 @@
+Sources/PlumKit/Model/WorkspaceService.swift
+  s_bed9f1681ae0fa::t_86457048b6ea51 159-162,188-189
+Tests/PlumKitTests/WorkspaceServiceTests.swift
+  s_bed9f1681ae0fa::t_3e7efc94bf474c 331-347
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8dc0a7e23a7f2d859afab1ddeb7a1dd81f8eb8ed",
+  "prompts": {},
+  "sessions": {
+    "s_bed9f1681ae0fa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "547046b1-7bef-4161-8416-6669db5ffbd3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "yeshyungseok <eric.nohhyungseok@gmail.com>"
+    }
+  }
+}
