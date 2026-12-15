@@ -120,6 +120,36 @@ final class WorkspaceDetailsTests: XCTestCase {
         XCTAssertEqual(told.first?.id, one.id, "a click selects the workspace")
     }
 
+    func testPullRequestFollowsTheBranchTheWorktreeIsOnNow() throws {
+        let repo = directory.appendingPathComponent("repo").path
+        let worktree = directory.appendingPathComponent("one").path
+        try FileManager.default.createDirectory(atPath: repo, withIntermediateDirectories: true)
+        try Git.run(["init", "-q", "-b", "main"], in: repo)
+        try Git.run(["config", "user.email", "t@e"], in: repo)
+        try Git.run(["config", "user.name", "T"], in: repo)
+        try Git.run(["commit", "-q", "--allow-empty", "-m", "init"], in: repo)
+        try Git.run(["worktree", "add", "-q", "-b", "x/one", worktree], in: repo)
+        // The agent in the workspace starts a branch of its own and opens the pull request from it.
+        try Git.run(["switch", "-q", "-c", "feat/real"], in: worktree)
+        var state = AppState()
+        let project = Project(name: "alpha", path: repo)
+        let one = Workspace(projectID: project.id, name: "one", branch: "x/one", path: worktree)
+        state.projects = [project]
+        state.workspaces = [one]
+        try Store(directory: directory).save(state)
+        let model = AppModel(store: Store(directory: directory))
+        let pr = GitHub.PullRequest(number: 7, state: .open, checks: .none, url: URL(string: "https://github.com/o/r/pull/7")!)
+
+        model.readBranches()
+        model.setPullRequests(["feat/real": pr], of: project.id)
+        XCTAssertEqual(model.branch(of: one), "feat/real")
+        XCTAssertEqual(model.pullRequest(of: one)?.number, 7)
+
+        try Git.run(["switch", "-q", "--detach"], in: worktree)
+        model.readBranches()
+        XCTAssertEqual(model.branch(of: one), "x/one", "on no branch: the one it was made with")
+    }
+
     func testFoldedProjectsLeaveTheOrderAndAreSaved() throws {
         var state = AppState()
         let a = Project(name: "alpha", path: "/nonexistent/alpha")

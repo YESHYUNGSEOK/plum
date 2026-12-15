@@ -165,9 +165,17 @@ public enum Git {
 
     /// The branch a checkout is on, read from its HEAD; nil when detached.
     public static func currentBranch(in checkout: String) -> String? {
-        guard let head = try? String(contentsOfFile: checkout + "/.git/HEAD", encoding: .utf8),
+        guard let head = try? String(contentsOfFile: gitDirectory(of: checkout) + "/HEAD", encoding: .utf8),
               head.hasPrefix("ref: refs/heads/") else { return nil }
         return head.dropFirst("ref: refs/heads/".count).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// A worktree's `.git` is a file naming its folder in the repository's (`gitdir: …`).
+    private static func gitDirectory(of checkout: String) -> String {
+        let dotGit = checkout + "/.git"
+        guard let file = try? String(contentsOfFile: dotGit, encoding: .utf8), file.hasPrefix("gitdir: ") else { return dotGit }
+        let path = file.dropFirst("gitdir: ".count).trimmingCharacters(in: .whitespacesAndNewlines)
+        return path.hasPrefix("/") ? path : checkout + "/" + path
     }
 
     public static func branches(in repository: String) -> [String] {

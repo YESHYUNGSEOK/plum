@@ -64,9 +64,10 @@ struct TabBarView: View {
                     .padding(.leading, 4)
                 Spacer(minLength: 8)
                 if !workspace.branch.isEmpty {
+                    let branch = model.branch(of: workspace)
                     HStack(spacing: 6) {
                         Image(systemName: "arrow.triangle.branch").font(.system(size: 10, weight: .medium))
-                        Text(workspace.branch)
+                        Text(branch)
                             .font(.system(size: 12, design: .monospaced))
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -82,7 +83,7 @@ struct TabBarView: View {
                     .frame(height: 34)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { chipWidth = $0 }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("브랜치 \(workspace.branch)")
+                    .accessibilityLabel("브랜치 \(branch)")
                 }
             } else {
                 Spacer(minLength: 0)
