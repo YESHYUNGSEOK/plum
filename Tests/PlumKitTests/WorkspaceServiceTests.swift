@@ -328,6 +328,23 @@ final class WorkspaceServiceTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: ws.path + "/.env.local"))
     }
 
+    func testForceRemovalSkipsEditsInsideRebuildableFoldersButNotNewFiles() throws {
+        let ws = try create("rebuildable-after-confirmation").workspace
+        let package = ws.path + "/node_modules/pkg"
+        try FileManager.default.createDirectory(atPath: package, withIntermediateDirectories: true)
+        try "v1".write(toFile: package + "/index.js", atomically: true, encoding: .utf8)
+
+        let before = WorkspaceService.inspect(ws, project: project, deletingBranch: false)
+        try "new".write(toFile: package + "/added.js", atomically: true, encoding: .utf8)
+        XCTAssertThrowsError(try WorkspaceService.delete(ws, project: project, force: true, approved: before),
+                             "git status lists each file in node_modules")
+
+        let approved = WorkspaceService.inspect(ws, project: project, deletingBranch: false)
+        try "v2".write(toFile: package + "/index.js", atomically: true, encoding: .utf8)
+        _ = try WorkspaceService.delete(ws, project: project, force: true, approved: approved)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: ws.path))
+    }
+
     func testUnpushedCommitsAreReportedBeforeBranchDeletion() throws {
         let ws = try create("commits").workspace
         try "more".write(toFile: ws.path + "/file.txt", atomically: true, encoding: .utf8)
