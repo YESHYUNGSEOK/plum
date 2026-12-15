@@ -156,7 +156,10 @@ public enum WorkspaceService {
             let kind = details.st_mode & S_IFMT
             let stamp = kind == S_IFDIR ? "" : "\(details.st_ino):\(details.st_size):\(details.st_mtimespec.tv_sec):\(details.st_mtimespec.tv_nsec):\(details.st_ctimespec.tv_sec):\(details.st_ctimespec.tv_nsec)"
             snapshot.append("\(relative):\(kind):\(stamp)")
-            if snapshot.count > 200_000 { return nil }
+            // What an install or a build fills (node_modules alone passed 200k entries, 16 s):
+            // git status still lists each file added or removed in it; edits to them go unseen.
+            if kind == S_IFDIR, RemovalCheck.isRebuildable(relative) { files.skipDescendants() }
+            if snapshot.count > 1_000_000 { return nil }
         }
         return failed ? nil : snapshot.sorted()
     }
@@ -182,7 +185,8 @@ public enum WorkspaceService {
                               approved: RemovalCheck? = nil) throws -> [Git.Branch] {
         var kept: [Git.Branch] = []
         if !workspace.isArchived {
-            if FileManager.default.fileExists(atPath: workspace.path) {
+            // Before removing the worktrees inside; without them removeWorktree checks the same.
+            if FileManager.default.fileExists(atPath: workspace.path), !(approved?.nested ?? []).isEmpty {
                 if approved != nil, approved?.fileSnapshot == nil {
                     throw GitError(message: String(localized: "워크트리의 파일을 확인하지 못해 삭제하지 않았습니다."))
                 }
