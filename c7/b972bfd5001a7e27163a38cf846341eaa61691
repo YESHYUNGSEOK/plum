@@ -1,0 +1,25 @@
+Sources/PlumKit/Model/AppModel.swift
+  s_bed9f1681ae0fa::t_b93e1557961785 86-87,376-381,386-389,435,437
+Sources/PlumKit/Model/Git.swift
+  s_bed9f1681ae0fa::t_c7ad850026cd7d 168,173-180
+Sources/PlumKit/UI/MainWindow.swift
+  s_bed9f1681ae0fa::t_842f64619d60bf 67,70,86
+Tests/PlumKitTests/WorkspaceDetailsTests.swift
+  s_bed9f1681ae0fa::t_fcdc5a23f3135d 123-152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c7b972bfd5001a7e27163a38cf846341eaa61691",
+  "prompts": {},
+  "sessions": {
+    "s_bed9f1681ae0fa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "547046b1-7bef-4161-8416-6669db5ffbd3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "yeshyungseok <eric.nohhyungseok@gmail.com>"
+    }
+  }
+}
