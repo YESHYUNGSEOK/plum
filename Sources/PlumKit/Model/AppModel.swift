@@ -83,6 +83,8 @@ public final class AppModel {
     public private(set) var statuses: [UUID: AgentStatus] = [:]
     /// The branch each project's own checkout is on.
     public private(set) var mainBranches: [UUID: String] = [:]
+    /// The branch each workspace's worktree is on, if any.
+    private var worktreeBranches: [UUID: String] = [:]
     /// Lines changed since the last commit in each workspace's checkout.
     public private(set) var changes: [UUID: Git.Changes] = [:]
     /// The newest pull request of each branch, per project.
@@ -371,9 +373,19 @@ public final class AppModel {
                 readAgentSession(of: tab)
             }
         }
+        readBranches()
+    }
+
+    /// The branch each checkout is on now: a project's own, and each
+    /// workspace's worktree, which its agent may have moved to a new branch.
+    func readBranches() {
         for project in state.projects {
             let branch = Git.currentBranch(in: project.path) ?? ""
             if mainBranches[project.id] != branch { mainBranches[project.id] = branch }
+        }
+        for workspace in state.workspaces where !workspace.isArchived {
+            let branch = Git.currentBranch(in: workspace.path)
+            if worktreeBranches[workspace.id] != branch { worktreeBranches[workspace.id] = branch }
         }
     }
 
@@ -420,9 +432,9 @@ public final class AppModel {
         }
     }
 
-    /// The branch a workspace is on: its own, or for a main checkout the one checked out now.
+    /// The branch a workspace is on now, else the one it was made with; for a main checkout the one checked out.
     public func branch(of workspace: Workspace) -> String {
-        isMain(workspace) ? mainBranches[workspace.projectID] ?? "" : workspace.branch
+        isMain(workspace) ? mainBranches[workspace.projectID] ?? "" : worktreeBranches[workspace.id] ?? workspace.branch
     }
 
     public func pullRequest(of workspace: Workspace) -> GitHub.PullRequest? {
