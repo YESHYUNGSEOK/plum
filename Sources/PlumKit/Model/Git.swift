@@ -198,7 +198,12 @@ public enum Git {
     }
 
     public static func worktrees(in repository: String) -> [Worktree] {
-        let output = (try? run(["worktree", "list", "--porcelain"], in: repository)) ?? ""
+        (try? listWorktrees(in: repository)) ?? []
+    }
+
+    /// As `worktrees(in:)`, but throwing git's error when it can't list them.
+    public static func listWorktrees(in repository: String) throws -> [Worktree] {
+        let output = try run(["worktree", "list", "--porcelain"], in: repository)
         var result: [Worktree] = []
         for line in output.split(separator: "\n") {
             if line.hasPrefix("worktree ") {
