@@ -1,0 +1,33 @@
+Resources/en.lproj/Localizable.strings
+  s_4c9cd04b13384e::t_03215cda07b436 18
+Sources/PlumKit/Model/Git.swift
+  s_4c9cd04b13384e::t_9b891100857c1b 201-206
+Sources/PlumKit/Model/WorkspaceService.swift
+  s_bed9f1681ae0fa::t_261db02c5f5f97 228-229,234-236
+Tests/PlumKitTests/WorkspaceServiceTests.swift
+  s_4c9cd04b13384e::t_62b79fcb54b8a8 373-384
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "abcb3308848fbe9afd3658a1e09490e7924a1591",
+  "prompts": {},
+  "sessions": {
+    "s_4c9cd04b13384e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24dc1-6e18-7320-861b-6591c6f1f61e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "yeshyungseok <eric.nohhyungseok@gmail.com>"
+    },
+    "s_bed9f1681ae0fa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "547046b1-7bef-4161-8416-6669db5ffbd3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "yeshyungseok <eric.nohhyungseok@gmail.com>"
+    }
+  }
+}
