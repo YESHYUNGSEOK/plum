@@ -1,0 +1,21 @@
+Resources/released-code-hashes.txt
+  s_bed9f1681ae0fa::t_462bec907c4400 11
+scripts/bundle.sh
+  s_bed9f1681ae0fa::t_49118f47dd63cd 49-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d90d9c3aae336a3d9b919b6e02720a852d5140b5",
+  "prompts": {},
+  "sessions": {
+    "s_bed9f1681ae0fa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "547046b1-7bef-4161-8416-6669db5ffbd3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "yeshyungseok <eric.nohhyungseok@gmail.com>"
+    }
+  }
+}
