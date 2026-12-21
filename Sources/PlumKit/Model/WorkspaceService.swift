@@ -225,11 +225,15 @@ public enum WorkspaceService {
         guard nestedWorktrees(workspace, project: project).isEmpty else {
             throw GitError(message: String(localized: "안쪽 워크트리가 있어 아카이브할 수 없습니다. 안쪽 워크트리를 먼저 정리하세요."))
         }
-        let registered = Git.worktrees(in: project.path)
+        let listed = Result { try Git.listWorktrees(in: project.path) }
+        let registered = (try? listed.get()) ?? []
         guard let index = registered.firstIndex(where: { samePath($0.path, workspace.path) }) else {
             // git doesn't know this path. If the folder is gone too there is
             // nothing left to do; otherwise it isn't ours to delete.
             guard !FileManager.default.fileExists(atPath: workspace.path) else {
+                if case .failure(let error) = listed { // git itself failed: say so, not "not a worktree"
+                    throw GitError(message: String(localized: "git이 워크트리 목록을 읽지 못해 지우지 않았습니다: \(error.localizedDescription)"))
+                }
                 throw GitError(message: String(localized: "이 폴더는 \(project.name)의 워크트리가 아니어서 지우지 않았습니다: \(workspace.path)"))
             }
             return

@@ -370,6 +370,18 @@ final class WorkspaceServiceTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: foreign.appendingPathComponent("keep.txt").path))
     }
 
+    func testRemovalSaysGitFailedRatherThanNotAWorktree() throws {
+        let ws = try create("git-fails").workspace
+        let hidden = sandbox.appendingPathComponent("hidden-git").path
+        try FileManager.default.moveItem(atPath: project.path + "/.git", toPath: hidden) // git can't list worktrees
+        defer { try? FileManager.default.moveItem(atPath: hidden, toPath: project.path + "/.git") }
+
+        XCTAssertThrowsError(try WorkspaceService.removeWorktree(ws, project: project, force: true)) { error in
+            XCTAssertTrue(error.localizedDescription.hasPrefix("git이 워크트리 목록을 읽지 못해 지우지 않았습니다: "), error.localizedDescription)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: ws.path + "/README.md"))
+    }
+
     func testFolderDeletedOutsideAppCanStillBeArchivedAndRestored() throws {
         var ws = try create("gone").workspace
         try FileManager.default.removeItem(atPath: ws.path)
